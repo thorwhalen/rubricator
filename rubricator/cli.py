@@ -198,6 +198,30 @@ def _repair(store, analysis_id: str, contributor_id: str, *, apply: bool) -> int
 _ROOT_HELP = "directory the analyses are in (default: the user-data working store)"
 
 
+#: The entry-point group other packages' subcommands register under: ``name = module:register``,
+#: where ``register(subparsers)`` adds a parser and ``set_defaults(run=callable)`` on it. A command
+#: that must not be reachable from the connector's modules (ADR-0019: the evaluation harness owns
+#: model access) is reached this way rather than by an import here.
+COMMAND_GROUP = "rubricator.commands"
+
+
+def _add_plugin_commands(subparsers) -> None:
+    from importlib.metadata import entry_points
+
+    for entry in sorted(entry_points(group=COMMAND_GROUP), key=lambda e: e.name):
+        entry.load()(subparsers)
+
+
+def _guarded(run) -> int:
+    """A refusal is a message and status 1, not a traceback."""
+    try:
+        return run()
+    except (KeyError, ValueError) as refusal:
+        plain = type(refusal) is KeyError and refusal.args
+        sys.stderr.write(f"rubricator: {str(refusal.args[0]) if plain else refusal}\n")
+        return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point. Returns a status rather than exiting, so it is testable."""
     parser = argparse.ArgumentParser(prog="rubricator", description=__doc__.splitlines()[0])
@@ -229,10 +253,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_repair.add_argument("--apply", action="store_true", help="write the repaired file")
     p_repair.add_argument("--root", default=None, help=_ROOT_HELP)
 
+    _add_plugin_commands(sub)
+
     args = parser.parse_args(argv)
 
     if args.command == "demo":
         return demo(args.root)
+    run = getattr(args, "run", None)
+    if run is not None:
+        return _guarded(lambda: run(args))
     try:
         return _read_command(args)
     except (KeyError, ValueError) as refusal:
