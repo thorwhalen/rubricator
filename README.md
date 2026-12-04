@@ -61,6 +61,8 @@ An analysis made elsewhere comes in the same way it goes out: `rubricator import
 
 A contributor's own file that the comparanda contract refuses (one written by an older build, say) is left out of every read until it is repaired: `rubricator repair <analysis> <contributor>` names the keys it would drop, and `--apply` drops exactly those, from that file only.
 
+The evaluation suites (ADR-0008) run from the command line: `rubricator eval --fixtures <dir> --suite adherence --seed 0` replays each fixture's expected analysis with no model, prints one line per metric and the report's key, and exits 1 when the suite's gate fails (a crash, a suite that measured nothing, or a breached ceiling). `rubricator eval --list` names the registered suites; a new check adds a row to `rubricator/evaluation/suites.py`. A model-driven run is the agent runtime's.
+
 ## Two ways to run it
 
 Both are first-class, and the point of the architecture is that they share almost everything.

@@ -77,6 +77,9 @@ all = ["rubricator[mcp,agent,cli]"]
 Homepage = "https://github.com/thorwhalen/rubricator"
 Issues = "https://github.com/thorwhalen/rubricator/issues"
 
+[project.entry-points."rubricator.commands"]
+eval = "rubricator.evaluation.cli:register"
+
 [project.scripts]
 rubricator = "rubricator.cli:main"
 rubricator-mcp = "rubricator.mcp.server:main"
