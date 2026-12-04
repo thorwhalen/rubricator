@@ -29,7 +29,7 @@ from rubricator.tools.corpus import INGEST_RECORD
 
 __all__ = [
     "read_document", "read_span", "read_shipped", "read_missingness_codes", "read_comparanda_schema",
-    "read_analyses",
+    "read_analyses", "read_analysis_missingness_codes",
 ]
 
 
@@ -102,6 +102,68 @@ def read_missingness_codes() -> str:
         for code, f in vocab.missing_codes.items()
     ]
     return json.dumps({"vocabularyVersion": vocab.version, "codes": codes}, ensure_ascii=False)
+
+
+def read_analysis_missingness_codes(store: AnalysisStore, analysis_id: str) -> str:
+    """The codes one analysis can write: the core ones plus what it declares (#232).
+
+    Every row has the same keys. ``scope`` is ``core``, ``analysis`` (declared on
+    the analysis, in scope everywhere) or ``criterion`` (declared on one
+    criterion, in scope only there; ``criterionId`` names it). A declaration is
+    resolved against the declarations *in scope* by the one resolver, so a row's
+    flags are the ones the renderer computes with: when a scope declares an id
+    twice, only the first is the winner and the rest are ``shadowed``; a
+    declaration that redeclares a core id is ignored (``resolution`` is
+    ``core``, with the core meaning), because core wins. One this build cannot
+    interpret has null flags and ``because`` saying why, never a guessed flag.
+    The frame is read fresh, so a code declared a minute ago is listed now. An
+    unknown analysis raises ``AnalysisNotFound``.
+    """
+    from rubricator.rules import declaration_entries, declarations_for
+
+    frame = store.frame(analysis_id)
+    vocab = vocabulary()
+    rows: list[dict[str, Any]] = [
+        {"code": code, "scope": "core", "criterionId": None, "structural": f.structural,
+         "terminal": f.terminal, "informative": f.informative, "means": f.means,
+         "broader": None, "resolution": "core", "because": ""}
+        for code, f in vocab.missing_codes.items()
+    ]
+
+    def declared(scope: str, entries: Any, in_scope: list, criterion_id: str | None) -> None:
+        seen: set[str] = set()
+        for entry in declaration_entries(entries):
+            code = entry.get("id")
+            if not isinstance(code, str):
+                continue  # a shape problem for the schema to report, not a code anyone can write
+            row = {"code": code, "scope": scope, "criterionId": criterion_id, "structural": None,
+                   "terminal": None, "informative": None, "means": str(entry.get("means", "")),
+                   "broader": entry.get("broader")}
+            if code in seen:
+                row.update(resolution="shadowed", because="an earlier declaration of this id in the same scope wins")
+            else:
+                resolution = vocab.resolve(code, in_scope)
+                facts = resolution.facts
+                if resolution.source == "core":
+                    row.update(means=facts.means, because="redeclares a core code, which wins: this declaration is ignored")
+                elif resolution.source == "degraded":
+                    row["because"] = "not interpretable (no means): carries its parent's flags"
+                else:
+                    row["because"] = resolution.because
+                if facts is not None:
+                    row.update(structural=facts.structural, terminal=facts.terminal, informative=facts.informative)
+                row["resolution"] = resolution.source
+            seen.add(code)
+            rows.append(row)
+
+    declared("analysis", frame.get("missingCodes"), declaration_entries(frame.get("missingCodes")), None)
+    for criterion in frame.get("criteria") or []:
+        if isinstance(criterion, dict) and isinstance(criterion.get("id"), str):
+            declared("criterion", criterion.get("missingCodes"),
+                     declarations_for(frame, criterion["id"]), criterion["id"])
+    return json.dumps(
+        {"vocabularyVersion": vocab.version, "analysisId": analysis_id, "codes": rows}, ensure_ascii=False
+    )
 
 
 def read_comparanda_schema(version: str) -> str:

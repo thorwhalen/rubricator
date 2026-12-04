@@ -123,7 +123,7 @@ def _content_resources(runtime: Runtime):
     """The document and span resources: what makes an evidence reference a followable URI."""
     from fastmcp.resources import ResourceContent, ResourceResult, ResourceTemplate
 
-    from rubricator.mcp.resolve import read_document, read_span
+    from rubricator.mcp.resolve import read_analysis_missingness_codes, read_document, read_span
     from rubricator.surface.resources import frozen_resources
 
     rows = frozen_resources()
@@ -139,8 +139,13 @@ def _content_resources(runtime: Runtime):
     def span(id: str, span_id: str) -> ResourceResult:
         return result(read_span(runtime.store, id, span_id))
 
+    def analysis_codes(id: str) -> ResourceResult:
+        return ResourceResult([ResourceContent(
+            read_analysis_missingness_codes(runtime.store, id), mime_type=rows["analysis-missingness-codes"].mime_type)])
+
     templates = []
-    for fn, row in ((document, rows["document"]), (span, rows["span"])):
+    for fn, row in ((document, rows["document"]), (span, rows["span"]),
+                    (analysis_codes, rows["analysis-missingness-codes"])):
         fn.__annotations__ = {**{k: str for k in fn.__code__.co_varnames[: fn.__code__.co_argcount]},
                               "return": ResourceResult}
         templates.append(ResourceTemplate.from_function(

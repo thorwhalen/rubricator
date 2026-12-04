@@ -1,4 +1,4 @@
-"""The frozen resource surface (ADR-0026, #66): eight rows, held against what is served."""
+"""The frozen resource surface (ADR-0026, #66): nine rows, held against what is served."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from rubricator.surface.resources import RESOURCE_URIS, parse_span_id, span_id
 from rubricator.tools.views import analysis_uri
 
 
-def test_there_are_eight_resources_with_unique_names_and_templates():
-    assert len(FROZEN_RESOURCES) == 8
-    assert len({r.name for r in FROZEN_RESOURCES}) == 8
-    assert len(set(RESOURCE_URIS)) == 8
+def test_there_are_nine_resources_with_unique_names_and_templates():
+    assert len(FROZEN_RESOURCES) == 9
+    assert len({r.name for r in FROZEN_RESOURCES}) == 9
+    assert len(set(RESOURCE_URIS)) == 9
 
 
 def test_every_row_states_what_the_issue_requires():

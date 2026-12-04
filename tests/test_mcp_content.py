@@ -122,3 +122,48 @@ def test_the_analyses_list_names_each_analysis_and_an_empty_store_is_an_empty_li
     assert [(r["id"], r["question"], r["stage"]) for r in rows] == [("a1", "which?", 1)]
     empty = make_server(build_runtime(blobs={}))
     assert json.loads(_read(empty, "rubricator://analyses").content) == {"analyses": []}
+
+
+def test_analysis_missingness_codes_merge_core_analysis_and_criterion_declarations():
+    import json
+
+    runtime, _ = _runtime_with_corpus()
+    frame = runtime.store.frame("a1")
+    frame["missingCodes"] = [{"id": "paywalled", "broader": "not-evidenced", "means": "behind a paywall"}]
+    frame["criteria"] = [{"id": "c1", "label": "C", "missingCodes": [
+        {"id": "embargoed", "broader": "withheld", "means": "under embargo", "informative": True},
+        {"id": "broken", "broader": "nonsense", "means": "m"},
+        {"id": "no-means", "broader": "deferred"}, {"id": "no-parent"}, "junk",
+        {"id": "paywalled", "broader": "withheld", "means": "criterion wins here"}]}]
+    frame["missingCodes"] += [{"id": "paywalled", "broader": "withheld", "means": "second, shadowed"},
+                              {"id": "not-assessed", "broader": "deferred", "means": "MY OWN"}]
+    runtime.store.put_frame("a1", frame)
+    body = json.loads(_read(make_server(runtime), "rubricator://analysis/a1/missingness-codes").content)
+    rows = {(r["scope"], r["code"]): r for r in body["codes"] if r["resolution"] != "shadowed"}
+    assert all(set(r) == set(body["codes"][0]) for r in body["codes"])  # one shape for every row
+    shadowed = [r for r in body["codes"] if r["resolution"] == "shadowed"]
+    assert [(r["scope"], r["code"], r["means"]) for r in shadowed] == [("analysis", "paywalled", "second, shadowed")]
+    redeclared = [r for r in body["codes"] if r["scope"] == "analysis" and r["code"] == "not-assessed"][0]
+    assert redeclared["resolution"] == "core" and redeclared["means"] != "MY OWN"
+    assert rows[("criterion", "paywalled")]["informative"] is False  # the criterion's own declaration, in its scope
+    assert rows[("analysis", "paywalled")]["informative"] is True
+    assert {c for s, c in rows if s == "core"} == {
+        "not-applicable", "not-assessed", "deferred", "not-evidenced", "indeterminate", "withheld"}
+    paywalled = rows[("analysis", "paywalled")]
+    assert paywalled["informative"] is True and paywalled["resolution"] == "declared"
+    embargoed = rows[("criterion", "embargoed")]
+    assert embargoed["criterionId"] == "c1" and embargoed["terminal"] is True and embargoed["informative"] is True
+    assert rows[("criterion", "broken")]["informative"] is None  # not guessed
+    degraded = rows[("criterion", "no-means")]  # no means: carries its parent's flags, says so
+    assert degraded["resolution"] == "degraded" and degraded["informative"] is not None and degraded["because"]
+    assert rows[("criterion", "no-parent")]["informative"] is None and rows[("criterion", "no-parent")]["because"]
+    assert "analysis" not in {s for s, c in rows if c == "embargoed"}
+
+
+def test_analysis_missingness_codes_for_an_unknown_analysis_is_refused():
+    server = make_server(_runtime_with_corpus()[0])
+    from rubricator.store import AnalysisNotFound
+
+    with pytest.raises(Exception) as caught:
+        _run(server.read_resource("rubricator://analysis/nope/missingness-codes"))
+    assert "nope" in str(caught.value) or isinstance(caught.value, AnalysisNotFound)
