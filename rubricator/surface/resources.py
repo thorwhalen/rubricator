@@ -1,4 +1,4 @@
-"""The frozen resource surface (ADR-0026, #66): eight resources, as data.
+"""The frozen resource surface (ADR-0026, #66): nine resources, as data.
 
 The allocation rule is the one ADR-0003 states: **if the model decides to fetch
 it, it is a tool; if the user or the host decides to surface it, it is a
@@ -111,6 +111,22 @@ FROZEN_RESOURCES: tuple[ResourceSpec, ...] = (
         issue=230,
     ),
     ResourceSpec(
+        name="analysis-missingness-codes",
+        uri_template="rubricator://analysis/{id}/missingness-codes",
+        mime_type=JSON,
+        audience=("assistant",),
+        priority=0.9,
+        description=(
+            "The codes one analysis can write: the core vocabulary merged with what the analysis and its criteria "
+            "declare, each row naming its scope (core, analysis, criterion) and resolved flags."
+        ),
+        why_resource="Same reason as the core codes: a blank needs a reason, and these are the words the model writes it in for this analysis.",
+        failure=_UNKNOWN_ANALYSIS,
+        status="implemented",
+        issue=232,
+        notes=("Read fresh from the document (#232): a code declared a minute ago is listed now.",),
+    ),
+    ResourceSpec(
         name="comparanda-schema",
         uri_template="rubricator://schema/comparanda/{version}",
         mime_type=JSON,
@@ -195,7 +211,7 @@ _PATTERNS = tuple((r, _pattern(r.uri_template)) for r in FROZEN_RESOURCES)
 
 
 def match_resource(uri: str) -> tuple[ResourceSpec, dict[str, str]] | None:
-    """The row a concrete URI belongs to, and its variables; ``None`` if it is none of the eight.
+    """The row a concrete URI belongs to, and its variables; ``None`` if it is none of the nine.
 
     >>> row, variables = match_resource("rubricator://analysis/a-1/span/10-42")
     >>> row.name, variables

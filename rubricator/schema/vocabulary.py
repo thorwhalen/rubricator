@@ -85,7 +85,9 @@ class Vocabulary:
         than defaulting: guessing ``informative`` would put an invention
         underneath the metric the honesty claim is measured by.
         """
-        def facts_of(decl: Mapping[str, Any], base: MissingCodeFacts) -> MissingCodeFacts:
+        def facts_of(decl: Mapping[str, Any], base: MissingCodeFacts) -> MissingCodeFacts | None:
+            if not isinstance(decl.get("means"), str):
+                return None  # not interpretable without its meaning: degrades to the parent's facts
             return MissingCodeFacts(
                 structural=bool(decl.get("structural", base.structural)),
                 terminal=bool(decl.get("terminal", base.terminal)),
