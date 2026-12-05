@@ -38,7 +38,6 @@ from typing import Any, Iterable, Mapping
 __all__ = [
     "REJECT_REASONS",
     "REJECT_REASON_CODES",
-    "REJECT_CODES_SCHEMA_VERSION",
     "rejection_record",
     "reject_code_of",
     "migrate_rejection",
@@ -64,9 +63,6 @@ REJECT_REASON_CODES: dict[str, str] = {
     "merged-into": "merged", "means-objective": "means-objective", "not-controllable": "not-controllable",
     "no-discrimination-expected": "no-discrimination-expected", "user-rejected": "user-rejected",
 }
-
-#: The lowest comparanda schema version whose ``reasonCode`` carries these codes (v1 has only ``merged``).
-REJECT_CODES_SCHEMA_VERSION: int = 2
 
 _REVERSE_CODES: dict[str, str] = {v: k for k, v in REJECT_REASON_CODES.items()}
 
@@ -336,7 +332,7 @@ def reject_code_of(entry: Mapping[str, Any]) -> str:
     if code in _REVERSE_CODES:
         return _REVERSE_CODES[code]
     head, sep, _ = str(entry.get("reason", "")).partition(": ")
-    return head if code == "other" and sep and head in REJECT_REASON_CODES else "unspecified"
+    return head if code == "other" and sep and head in REJECT_REASON_CODES and head != "merged-into" else "unspecified"
 
 
 def migrate_rejection(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -349,7 +345,11 @@ def migrate_rejection(entry: Mapping[str, Any]) -> dict[str, Any]:
     """
     out = dict(entry)
     head, sep, rest = str(out.get("reason", "")).partition(": ")
-    if sep and head in REJECT_REASON_CODES and out.get("reasonCode") in ("other", REJECT_REASON_CODES[head]):
+    # Only the two shapes the earlier code wrote: ``other`` with a non-merge code, ``merged`` with ``merged-into``.
+    # A v2 entry whose own reason happens to start like a code is left alone, so migrating twice changes nothing.
+    old = (out.get("reasonCode") == "other" and head in REJECT_REASON_CODES and head != "merged-into") or (
+        out.get("reasonCode") == "merged" and head == "merged-into")
+    if sep and old:
         out["reasonCode"] = REJECT_REASON_CODES[head]
         out["reason"] = rest
     return out
