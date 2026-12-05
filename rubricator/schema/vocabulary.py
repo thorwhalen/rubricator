@@ -88,10 +88,17 @@ class Vocabulary:
         def facts_of(decl: Mapping[str, Any], base: MissingCodeFacts) -> MissingCodeFacts | None:
             if not isinstance(decl.get("means"), str):
                 return None  # not interpretable without its meaning: degrades to the parent's facts
+
+            def flag(name: str, parent: bool) -> bool:
+                # Only a real boolean overrides the parent: ``"false"`` is a non-empty string, and
+                # ``bool("false")`` would read as true under the honesty metric.
+                value = decl.get(name)
+                return value if isinstance(value, bool) else parent
+
             return MissingCodeFacts(
-                structural=bool(decl.get("structural", base.structural)),
-                terminal=bool(decl.get("terminal", base.terminal)),
-                informative=bool(decl.get("informative", base.informative)),
+                structural=flag("structural", base.structural),
+                terminal=flag("terminal", base.terminal),
+                informative=flag("informative", base.informative),
                 means=str(decl["means"]),
             )
 

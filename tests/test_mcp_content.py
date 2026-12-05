@@ -167,3 +167,14 @@ def test_analysis_missingness_codes_for_an_unknown_analysis_is_refused():
     with pytest.raises(Exception) as caught:
         _run(server.read_resource("rubricator://analysis/nope/missingness-codes"))
     assert "nope" in str(caught.value) or isinstance(caught.value, AnalysisNotFound)
+
+
+def test_a_declared_flag_that_is_not_a_boolean_does_not_override_its_parent() -> None:
+    """#303: "false" is a non-empty string; reading it as true would inflate the honesty metric."""
+    from rubricator.schema.vocabulary import vocabulary
+
+    decl = {"id": "x", "broader": "withheld", "means": "m", "informative": "true", "terminal": 0}
+    facts = vocabulary().resolve("x", [decl]).facts
+    parent = vocabulary().facts("withheld")
+    assert (facts.informative, facts.terminal) == (parent.informative, parent.terminal)
+    assert vocabulary().resolve("x", [{**decl, "informative": True}]).facts.informative is True
