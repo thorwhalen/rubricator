@@ -1,14 +1,15 @@
 ---
 id: score-column
-version: 1
+version: 2
 stage: 5
 title: Score one criterion across every alternative (harness arm 2, not the default)
-updated: 2026-10-20
+updated: 2026-12-05
 missing-codes:
   - not-evidenced
   - indeterminate
   - not-applicable
 changelog:
+  - 2 (2026-12-05) — `dependsOn` is a key of each element's cell, as `score-cell` v7 emits it, not a key beside the cell (#313). A scored cell carries it, `[]` when none; a blank carries none. Hypothesis: each element of the array is written with no repair and its `dependsOn` sits inside the cell, with the column's levels, blanks and refusal to guess unchanged. Not yet measured with a model: the evaluation re-run is a paid call, queued with the owner's paid-run approvals.
   - 1 (2026-10-20) — First version (#73). One criterion, every alternative, one pass: the cheaper mode, and arm 2 of the ADR-0008 harness against `score-cell` (arm 1, the default by ADR-0011). It adds only what changes when a column is scored together: the anchors are read once and held fixed, each alternative is judged against them on its own spans only, the alternatives are never ranked against each other, and the output is one `score-cell` emission per alternative. Every per-cell rule is `score-cell`'s, read first. Hypothesis: on the same cells it matches `score-cell` on refusal to guess, the right blank and writes with no repair; whether it holds the scale better or drifts is what the harness is for, and nothing here claims either.
 ---
 
@@ -56,7 +57,7 @@ The two blanks stay apart in a column exactly as in a cell:
 3. **Do not rank, and do not spread.** Never move a level to separate two alternatives that the anchors
    do not separate, and never compress a column because the levels "look too far apart". The
    justification of each cell speaks only about that alternative.
-4. **Confidence and `dependsOn` are per cell**, as `score-cell` defines them, not per column.
+4. **Confidence and `dependsOn` are per cell**, as `score-cell` defines them, not per column: `dependsOn` inside each scored cell, `confidence` beside it.
 5. **The pass is one pass.** The procedure facts are the same for every cell of the column, as
    `score-cell` says to state them; if the plan you were given names a traversal, copy it.
 

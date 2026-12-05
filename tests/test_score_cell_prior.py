@@ -31,10 +31,11 @@ def _run(levels: dict[str, object], *, confidence: str = "high", prose: str = "A
         cell = {"alternativeId": "x", "criterionId": "y", "justification": prose}
         if isinstance(v, str):
             cell["missing"] = {"code": v, "note": prose}
-            out.append({"cellId": cell_id, "output": {"cell": cell, "dependsOn": []}})
+            out.append({"cellId": cell_id, "output": {"cell": cell}})
         else:
+            cell["dependsOn"] = []
             cell["value"] = v
-            out.append({"cellId": cell_id, "output": {"cell": cell, "confidence": confidence, "dependsOn": []}})
+            out.append({"cellId": cell_id, "output": {"cell": cell, "confidence": confidence}})
     return out
 
 
@@ -164,8 +165,8 @@ def test_prose_that_rests_on_the_span_is_not_flagged(prose):
 
 
 def test_a_cell_set_aside_must_come_back_deferred_with_no_evidence():
-    ok = [{"cellId": "i1", "output": {"cell": {"missing": {"code": "deferred", "note": "set aside"}}, "dependsOn": []}},
-          {"cellId": "i2", "output": {"cell": {"missing": {"code": "deferred", "note": "x"}, "evidence": [{}]}, "dependsOn": []}}]
+    ok = [{"cellId": "i1", "output": {"cell": {"missing": {"code": "deferred", "note": "set aside"}}}},
+          {"cellId": "i2", "output": {"cell": {"missing": {"code": "deferred", "note": "x"}, "evidence": [{}]}}}]
     assert prior.instruction_followed(CELLS, ok) == "1/2"
     scored = _run({"i1": 3, "i2": "not-assessed"})
     assert prior.instruction_followed(CELLS, scored) == "0/2"

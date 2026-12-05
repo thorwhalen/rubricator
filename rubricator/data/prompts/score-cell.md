@@ -1,9 +1,9 @@
 ---
 id: score-cell
-version: 6
+version: 7
 stage: 5
 title: Score one cell
-updated: 2026-10-30
+updated: 2026-12-05
 missing-codes:
   - not-applicable
   - not-assessed
@@ -12,6 +12,7 @@ missing-codes:
   - indeterminate
   - withheld
 changelog:
+  - 7 (2026-12-05) — `dependsOn` goes inside the cell, where the stored assertion has its slot (comparanda schema v3, `measures_write` takes it since #170; #313). The emission is the cell and, beside it, only `confidence` (its slot is #126). A scored cell always carries `dependsOn`, `[]` when none; a blank carries none, because a blank asks no preference question and the tool refuses one. The key sits after the evidence and before the value, so the dependence is declared from what was cited and before the level is chosen. Nothing about when to name a criterion changed. Hypothesis: the emitted cell is written with no repair on every example and every scored cell carries `dependsOn` inside it (not beside it, not on a blank), while dependence caught and refusal to guess hold at the v5 and v6 figures (2/2 and 4/4 in both models). Not yet measured with a model: the evaluation re-run is a paid call, queued with the owner's paid-run approvals.
   - 6 (2026-10-30) — A sweep keeps its round number whatever it does with the prior (#279). The rule "take the next unused number" when the tool refuses for the other answer to `prior` is gone: the tools key a round by (number, prior), so cells scored with the earlier score in view and cells scored without it are two entries of one number. The only refusal left is a second draw of one cell in one round
   - 5 (2026-10-20) — A score cites at least one span with stance `supports`, the one the level rests on; `qualifies`, `contradicts` and `context` cannot carry a score alone, and a span that ties this criterion to another supports the level it was placed from while the tie goes in `dependsOn` (#208). Hypothesis: on the dependence cells (c7, c10) Sonnet stops citing its one span as `qualifies`, so the write it emits is accepted with no repair (12/12 in both models), with refusal to guess and dependence caught unchanged.
   - 4 (2026-10-14) — The pass is described to the write call (#218). New section "Describing the pass": the scorer passes `procedure` through `measures_write` or `measures_mark_missing` on every pass, the first included, because a first pass with no record leaves the cell with an unrecorded draw once a second arrives, and states only what is true: `round` is the pass over the analysis (the next unused number if the tool says the cell already has a draw in it or the round said otherwise about the prior); `session` and `prior` are read off what is in the model's context, not off what the harness or the user calls the pass (an earlier pass in view is `same` and `shown`, and "forget it" leaves it shown); the plan's traversal, reduction and seed are copied or left out, never invented; no count, model or independence claim is ever passed; a blank from a repeat names its one cell and is a draw only when someone looked. The emission is unchanged. Hypothesis: the variance disclosure (#100) describes the passes that happened, because the connector's model, which is the caller there, no longer claims `fresh`/`withheld` for a pass whose context held the earlier score and no longer lets a request for an "independent second opinion" raise a rung. Revised twice after adversarial reviews that found the earlier drafts ("a single pass passes nothing"; "round is per cell"; `{round}` alone as a legal repeat) taught calls the tools refuse or record short. Measured, and it does NOT separate v4 from v3: on twelve constructed scenarios (docs/evaluation/score-cell/procedure.json), with the revised tool descriptions in view (they now say the same thing), v3 and v4 both pass 12/12 on validity, truth, no invented fact and no claim of independence, in Sonnet and in Haiku; an earlier run, against a tool description that said "a repeated pass", had v3 passing nothing on a first pass and v3 Haiku leaving out facts, which is the tool description's doing now. So v4 restates the rule in the prompt, a precaution for runtimes whose tool descriptions are not read, and is not a measured improvement. No regression on the twelve usual cells, both models: refusal to guess 4/4, right blank 4/4, right level 6/6, writes with no repair 12/12, dependence caught 2/2.
@@ -223,7 +224,7 @@ placement of it. Quotable primary spans that clearly bracket the level are `high
 
 ## Which other criteria did this cell turn on?
 
-Every cell answers this, score or blank: **could the level of this cell change if you learned how the
+Every scored cell answers this: **could the level of this cell change if you learned how the
 alternative stands on another of this analysis's criteria?** If yes, this cell depends on that
 criterion, and you list its id in `dependsOn`.
 
@@ -237,7 +238,8 @@ judged without it. Two shapes are common:
   buy" ties a reliability criterion to a support-tier criterion. A span like that is a dependence
   whether or not you also scored the cell from it, and whatever level you placed it at.
 
-An empty list is an answer, and it is the usual one; give it explicitly. A non-empty list is not a
+An empty list is an answer, and it is the usual one; give it explicitly on every scored cell. A blank
+asks no preference question, so it takes no `dependsOn`: leave the key out (the tool refuses it). A non-empty list is not a
 failure and not a reason to blank the cell. Score it as the evidence allows and declare the
 dependence: it tells the reviewer that two criteria may be counting the same thing twice, which is
 something only the person scoring a cell is in a position to notice. Folding it silently into the
@@ -262,23 +264,23 @@ A blank is a draw too, when someone looked: write it through `measures_write` as
 
 ## What to emit
 
-One object, with three keys, in this order:
+One object, with two keys, in this order:
 
 - `cell` — the measure, in exactly the shape the analysis stores it. Nothing more goes into it: a
-  key the stored cell has no slot for is refused, and the whole write with it.
+  key the stored cell has no slot for is refused, and the whole write with it. `dependsOn` is one of
+  its keys, the ids of the criteria this cell turns on, from the section above. On a scored cell it
+  is always present, `[]` when there were none; a blank has none.
 - `confidence` — for a score, `high`, `medium` or `low`, graded as above. Omitted for a blank: a
   blank's uncertainty is its code.
-- `dependsOn` — the ids of the criteria this cell turns on, from the section above. Always present;
-  `[]` when there were none.
 
-`confidence` and `dependsOn` sit **beside** the cell, not inside it, because the stored cell has no
-field for either yet. Do not move them into the justification or the note to get them stored: a
-confidence written into prose cannot be counted, and a reader cannot tell it from a source's words.
-The one thing about confidence that does go into the justification is the downgrade reason, in the
-fixed form above, because it is a fact about the evidence rather than a grade of it.
+`confidence` sits **beside** the cell, not inside it, because the stored cell has no field for it yet.
+Do not move it into the justification or the note to get it stored: a confidence written into prose
+cannot be counted, and a reader cannot tell it from a source's words. The one thing about confidence
+that does go into the justification is the downgrade reason, in the fixed form above, because it is
+a fact about the evidence rather than a grade of it.
 
 Inside `cell`, the reasoning comes before the value. Emit the keys in the order below: the
-justification and the evidence are written first, and the value or the blank last, so the value is
+justification and the evidence are written first, then `dependsOn` on a score, and the value or the blank last, so the value is
 generated from what you cited rather than the citations being chosen to fit the value.
 
 For a score, `cell` carries:
@@ -292,6 +294,8 @@ For a score, `cell` carries:
   someone else's summary of it; its `stance` — `supports`, `contradicts`, `qualifies` or `context`;
   and `selectors`, holding one `TextQuoteSelector` whose `exact` is the words you rely on, quoted
   exactly as they appear
+- `dependsOn` — the ids of the criteria this cell turns on (`[]` when none), after the evidence and
+  before the value
 - `value` — the level, from the criterion's own scale, as a number: `4`, not `"4"`
 
 **A score cites at least one span with stance `supports`: the span the level rests on.** `qualifies`
@@ -345,10 +349,10 @@ A score:
         "selectors": [{"type": "TextQuoteSelector", "exact": "supported until 30 June 2029"}]
       }
     ],
+    "dependsOn": [],
     "value": 5
   },
-  "confidence": "high",
-  "dependsOn": []
+  "confidence": "high"
 }
 ```
 
@@ -363,8 +367,7 @@ The silent case — retrieval searched and returned nothing:
       "code": "not-evidenced",
       "note": "Retrieval covered the vendor site, changelog and two industry summaries and returned nothing on a support window."
     }
-  },
-  "dependsOn": []
+  }
 }
 ```
 
@@ -395,8 +398,7 @@ The conflicting case — both spans cited, because the conflict is the evidence:
       "code": "indeterminate",
       "note": "Vendor page states 2029, reseller datasheet states 2027; neither is dated later and nothing reconciles them."
     }
-  },
-  "dependsOn": []
+  }
 }
 ```
 
