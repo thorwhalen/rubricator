@@ -39,14 +39,14 @@ def test_drift_reports_a_newer_published_version_and_a_changed_file_and_is_silen
 
 
 def _merged(**assertion_extra):
-    from rubricator.merge import merge_contributions
+    from rubricator.merge import merge_contributions, stamp_version
 
     frame = {"id": "a1", "schemaVersion": 1, "subject": {"question": "which?"},
              "alternatives": [], "criteria": [], "authors": [], "cells": []}
     ana = {"authors": [{"id": "ana", "displayName": "Ana", "kind": "human"}],
            "cells": [{"alternativeId": "a", "criterionId": "c", "measure": "score",
                       "assertions": [{"id": "s1", "authorId": "ana", "value": 4, "at": "2026-12-05T00:00:00Z", **assertion_extra}]}]}
-    return merge_contributions(frame, [("ana", ana)])
+    return stamp_version(merge_contributions(frame, [("ana", ana)]))
 
 
 def test_a_merged_document_is_stamped_with_the_lowest_version_that_expresses_it():
@@ -58,6 +58,38 @@ def test_a_merged_document_is_stamped_with_the_lowest_version_that_expresses_it(
 
 def test_a_document_no_version_expresses_keeps_its_frame_declaration():
     assert _merged(bogus=1)["schemaVersion"] == 1
+
+
+def test_a_boolean_or_float_declaration_is_not_a_version_and_one_point_zero_is_one():
+    from rubricator.merge import stamp_version
+    from rubricator.schema.source import declared_version
+
+    assert declared_version({"schemaVersion": 1.0}) == 1 and declared_version({"schemaVersion": 1.5}) is None
+    assert declared_version({"schemaVersion": True}) is None and declared_version({"schemaVersion": "1"}) is None
+    doc = {"id": "x", "subject": {"question": "q"}, "bogus": 1, "schemaVersion": True}
+    assert stamp_version(doc)["schemaVersion"] == max(EMITS)  # no usable declaration to keep
+
+
+def test_the_vendored_source_is_shared_and_judges_a_whole_document_by_its_declared_version():
+    from rubricator.schema.source import SchemaSource
+
+    assert SchemaSource.vendored() is SchemaSource.vendored()
+    doc = _merged(dependsOn=["other"])
+    assert SchemaSource.vendored().validate(doc).ok
+    older = {**doc, "schemaVersion": 1}
+    assert not SchemaSource.vendored().validate(older).ok  # a v1 declaration does not excuse a v3 field
+    assert SchemaSource.vendored().validate({**_merged(), "schemaVersion": 1.0}).ok
+
+
+def test_the_store_stamps_only_what_it_hands_out(tmp_path):
+    from rubricator.compose import build_runtime
+    from rubricator.surface import bind
+
+    runtime = build_runtime(blobs={})
+    bind(runtime)["analysis_open"](analysis_id="a1", question="which?")
+    assert runtime.store.frame("a1")["schemaVersion"] == 1
+    assert runtime.store.read("a1")["schemaVersion"] == 1
+    assert runtime.store.read_skipping("a1")[0]["schemaVersion"] == 1
 
 
 def test_an_import_is_judged_by_the_version_it_declares():

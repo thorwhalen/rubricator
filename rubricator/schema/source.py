@@ -30,7 +30,8 @@ from typing import Any, Iterable, Literal
 
 __all__ = [
     "SchemaSource", "SchemaProblem", "SUPPORTED_SCHEMA_VERSIONS", "SchemaOrigin", "VENDORED_PATH",
-    "explain", "published_schema_text", "EMITS", "emit_version", "required_version", "vendored_schema",
+    "explain", "published_schema_text", "EMITS", "emit_version", "required_version", "declared_version",
+    "vendored_schema",
 ]
 
 #: The schema versions this build can read and emit. Declared, not inferred, so
@@ -274,8 +275,8 @@ class SchemaSource:
         A caller fixing an agent's output wants the whole list in one pass; an
         exception on the first failure turns one round-trip into five.
         """
-        declared = document.get("schemaVersion") if isinstance(document, dict) else None
-        if self.by_version and type(declared) is int and declared in self.supported_versions:
+        declared = declared_version(document)
+        if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
         problems = [
             SchemaProblem(
@@ -284,8 +285,8 @@ class SchemaSource:
             )
             for err in sorted(self._validator.iter_errors(document), key=str)
         ]
-        version = document.get("schemaVersion") if isinstance(document, dict) else None
-        if isinstance(version, int) and version not in self.supported_versions:
+        version = declared_version(document)
+        if version is not None and version not in self.supported_versions:
             problems.append(
                 SchemaProblem(
                     path="schemaVersion",
@@ -350,12 +351,28 @@ def vendored_schema(version: int) -> SchemaSource:
     )
 
 
+@lru_cache(maxsize=1)
 def _vendored() -> SchemaSource:
     newest = vendored_schema(max(EMITS))
     return SchemaSource(
         schema=newest.schema, origin="published", located_at=newest.located_at,
         supported_versions=tuple(sorted(EMITS)), by_version=True,
     )
+
+
+def declared_version(document: Any) -> int | None:
+    """The whole-number ``schemaVersion`` a document declares, or ``None``.
+
+    ``1.0`` is the same JSON number as ``1`` (the schema's ``const`` accepts it), so it counts;
+    a boolean, a string and a fraction do not.
+
+    >>> declared_version({"schemaVersion": 1.0}), declared_version({"schemaVersion": True})
+    (1, None)
+    """
+    value = document.get("schemaVersion") if isinstance(document, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value) if value == int(value) else None
 
 
 def required_version(document: dict[str, Any], *, fallback: int | None = None) -> int:
@@ -390,11 +407,12 @@ def emit_version(document: dict[str, Any]) -> int:
         ...
     ValueError: no emittable schema version (1, 2, 3) expresses this document; against 1: $: Additional properties are not allowed ('bogus' was unexpected) | against 2: ...
     """
+    found_version = required_version(document, fallback=-1)
+    if found_version != -1:
+        return found_version
     refused: list[str] = []
     for version in sorted(EMITS):
         found = vendored_schema(version).validate({**document, "schemaVersion": version})
-        if found.ok:
-            return version
         refused.append(f"against {version}: " + "; ".join(f"{p.path or '$'}: {p.message}" for p in found.problems[:3]))
     raise ValueError(
         f"no emittable schema version ({', '.join(map(str, sorted(EMITS)))}) expresses this document; "

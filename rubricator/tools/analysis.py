@@ -2095,13 +2095,14 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
     try:
-        stored = _contract().identified_refusals(_for_contract(store.frame(analysis_id)))
+        current = store.frame(analysis_id)
+        stored = _frame_contract(current).identified_refusals(_as_stored(current))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
     before = Counter(identity for _, identity in stored)
     introduced = []
-    for line, identity in _contract().identified_refusals(_for_contract(frame)):
+    for line, identity in _frame_contract(frame).identified_refusals(_as_stored(frame)):
         if before[identity]:
             before[identity] -= 1
         else:
@@ -2111,14 +2112,17 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     store.put_frame(analysis_id, frame)
 
 
-def _for_contract(frame: Any) -> Any:
-    """A frame as the newest vendored contract is checked against: its ``schemaVersion`` is that contract's.
+def _frame_contract(frame: Any):
+    """The contract a stored frame is checked against: the version it declares, else the newest.
 
-    A frame is stored at the lowest version (``min(EMITS)``) and a document is stamped with the
-    version it needs when merged (:func:`rubricator.schema.source.required_version`), so the
-    declaration on a stored frame is not what the check is about.
+    A frame is stored at the lowest version (``min(EMITS)``), so content added by a later version is
+    refused in it until the frame is stamped for that version; one declaring no version we know is
+    checked against the newest, which reports the declaration itself.
     """
-    return {**_as_stored(frame), "schemaVersion": _contract().version}
+    from rubricator.schema.source import EMITS, declared_version, vendored_schema
+
+    declared = declared_version(frame)
+    return vendored_schema(declared) if declared in EMITS else _contract()
 
 
 def _as_stored(value: Any) -> Any:

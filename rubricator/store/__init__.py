@@ -646,13 +646,13 @@ class AnalysisStore:
         forged attribution is never read past. A reader that must keep working
         beside a broken file uses :meth:`read_skipping`.
         """
-        from rubricator.merge import merge_contributions
+        from rubricator.merge import merge_contributions, stamp_version
 
-        return merge_contributions(
+        return stamp_version(merge_contributions(
             self.frame(analysis_id),
             self.contributions(analysis_id),
             renditions=self.renditions(analysis_id),
-        )
+        ))
 
     def read_skipping(self, analysis_id: str) -> tuple[dict[str, Any], list[dict[str, str]]]:
         """The analysis merged from every file that *can* be merged, and what was left out.
@@ -736,7 +736,9 @@ class AnalysisStore:
             frame, contributions, renditions=renditions,
             contributors=self._contributor_ids(analysis_id),
         )
-        return merged, skipped
+        from rubricator.merge import stamp_version
+
+        return stamp_version(merged), skipped
 
     def mergeable_contributions(
         self, analysis_id: str, *, frame: Mapping[str, Any] | None = None

@@ -61,10 +61,10 @@ def analysis_import(
     document = _as_stored(copy.deepcopy(dict(document)))
     # Checked against the version it declares (the newest when it declares none we know), so a
     # document is judged by the contract it claims, not by a newer one that would excuse it.
-    from rubricator.schema.source import EMITS, vendored_schema
+    from rubricator.schema.source import EMITS, declared_version, vendored_schema
 
-    declared = document.get("schemaVersion")
-    contract = vendored_schema(declared) if type(declared) is int and declared in EMITS else _contract()
+    declared = declared_version(document)
+    contract = vendored_schema(declared) if declared in EMITS else _contract()
     refusals = contract.refusals(document)
     if refusals:
         raise ValueError(_REFUSED + "the document is not one comparanda accepts: " + "; ".join(refusals))
