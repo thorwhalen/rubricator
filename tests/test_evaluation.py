@@ -196,7 +196,7 @@ def test_the_report_records_every_version_input(fixtures) -> None:
     assert versions["model"] == "m-1" and versions["seed"] == 7
     assert versions["prompts"]["score-cell"]["version"] == prompts()["score-cell"].version
     assert set(versions["fixtures"]) == {"ferries", "kettles"}
-    assert versions["schema"]["tag"] == "schema-v1"
+    assert versions["schema"]["tags"] == {"1": "schema-v1", "2": "schema-v2", "3": "schema-v3"}
     assert versions["bootstrap"]["unit"] == "analysis"
 
 

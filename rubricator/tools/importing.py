@@ -59,7 +59,13 @@ def analysis_import(
     if not isinstance(document, Mapping):
         raise ValueError(_REFUSED + "the document is not a JSON object.")
     document = _as_stored(copy.deepcopy(dict(document)))
-    refusals = _contract().refusals(document)
+    # Checked against the version it declares (the newest when it declares none we know), so a
+    # document is judged by the contract it claims, not by a newer one that would excuse it.
+    from rubricator.schema.source import EMITS, declared_version, vendored_schema
+
+    declared = declared_version(document)
+    contract = vendored_schema(declared) if declared in EMITS else _contract()
+    refusals = contract.refusals(document)
     if refusals:
         raise ValueError(_REFUSED + "the document is not one comparanda accepts: " + "; ".join(refusals))
     analysis_id = analysis_id if analysis_id is not None else document.get("id")

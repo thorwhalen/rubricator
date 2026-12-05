@@ -2065,7 +2065,7 @@ _ARGUMENT_FIELD = re.compile(r"^at \$\.cells\[\d+\]\.(at|authorId)(?=:)")
 
 _OFF_CONTRACT = (
     "refused, nothing was written: the stored analysis would be one the companion's closed "
-    "schema (comparanda v1) refuses: "
+    "schema (comparanda v" + str(max(EMITS)) + ") refuses: "
 )
 
 
@@ -2095,13 +2095,14 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
     try:
-        stored = _contract().identified_refusals(_as_stored(store.frame(analysis_id)))
+        current = store.frame(analysis_id)
+        stored = _frame_contract(current).identified_refusals(_as_stored(current))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
     before = Counter(identity for _, identity in stored)
     introduced = []
-    for line, identity in _contract().identified_refusals(_as_stored(frame)):
+    for line, identity in _frame_contract(frame).identified_refusals(_as_stored(frame)):
         if before[identity]:
             before[identity] -= 1
         else:
@@ -2109,6 +2110,19 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     if introduced:
         raise ValueError(_OFF_CONTRACT + "; ".join(introduced))
     store.put_frame(analysis_id, frame)
+
+
+def _frame_contract(frame: Any):
+    """The contract a stored frame is checked against: the version it declares, else the newest.
+
+    A frame is stored at the lowest version (``min(EMITS)``), so content added by a later version is
+    refused in it until the frame is stamped for that version; one declaring no version we know is
+    checked against the newest, which reports the declaration itself.
+    """
+    from rubricator.schema.source import EMITS, declared_version, vendored_schema
+
+    declared = declared_version(frame)
+    return vendored_schema(declared) if declared in EMITS else _contract()
 
 
 def _as_stored(value: Any) -> Any:

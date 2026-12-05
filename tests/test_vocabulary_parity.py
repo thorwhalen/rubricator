@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from rubricator.schema.pins import PINS, SCHEMA_TAG, pin_problems
+from rubricator.schema.pins import PINS, SCHEMA_TAG, SCHEMA_TAGS, pin_problems
 from rubricator.schema.vocabulary import VOCABULARY_VERSION, vocabulary
 
 #: Where a developer checkout of the companion repository sits relative to this
@@ -37,7 +37,9 @@ def test_every_vendored_artifact_matches_its_content_hash_pin() -> None:
     this repository: the pin records what the tag held when it was copied.
     """
     assert pin_problems() == []
-    assert all(f"/{SCHEMA_TAG}/" in pin.source for pin in PINS.values())
+    for name, pin in PINS.items():
+        version = int(name.split(".v")[1].split(".")[0])
+        assert f"/{SCHEMA_TAGS[version]}/" in pin.source, name
 
 
 def test_a_moved_byte_or_an_unpinned_file_is_reported(tmp_path: Path) -> None:
@@ -140,7 +142,7 @@ def test_the_vendored_copy_matches_the_companion_repository() -> None:
     behind on the machine where both repos are being changed together. That is
     exactly where the drift starts.
     """
-    for name in (f"comparanda.v{VOCABULARY_VERSION}.json", f"vocabularies.v{VOCABULARY_VERSION}.json"):
+    for name in sorted(PINS):
         vendored = Path(__file__).resolve().parents[1] / "rubricator" / "schema" / "comparanda" / name
         upstream = _SIBLING / name
         assert json.loads(vendored.read_text()) == json.loads(upstream.read_text()), (

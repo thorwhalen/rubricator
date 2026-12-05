@@ -459,3 +459,21 @@ def author_collisions(
                 "until the id is renamed in all but one.",
             )
     return collisions
+
+
+def stamp_version(document: dict[str, Any]) -> dict[str, Any]:
+    """``document`` with its ``schemaVersion`` set to the lowest published version that expresses it.
+
+    The outward half of the version handshake (#127, #308): a document using nothing added since v1
+    stays readable by the widest set of companion builds, and one carrying a later field says which
+    version it needs. Not part of :func:`merge_contributions`, which the store calls many times
+    internally and which must not cost a full validation each time: only a read that hands the
+    document out stamps it. A document no version accepts keeps its own declaration, and the
+    validators report it. Mutates and returns ``document``.
+    """
+    from rubricator.schema.source import required_version
+
+    declared = document.get("schemaVersion")
+    document["schemaVersion"] = required_version(
+        document, fallback=declared if type(declared) is int else None)
+    return document
