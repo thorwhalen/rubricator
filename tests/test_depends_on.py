@@ -71,6 +71,60 @@ def test_a_dependsOn_that_breaks_the_contract_is_refused_with_nothing_written(re
     assert ready["analysis_get"](analysis_id=S.ID, view="summary")["counts"]["byKind"].get("scored", 0) == 0
 
 
-def test_a_dependsOn_that_is_not_a_list_of_strings_is_refused_by_the_row(ready):
-    with pytest.raises(Exception):
-        _write(ready, dependsOn="durability")
+@pytest.mark.parametrize("bad", ["durability", {}, None, [1], [{}]])
+def test_a_dependsOn_that_is_not_a_list_of_strings_is_refused_by_the_row(ready, bad):
+    with pytest.raises(Exception, match="array|string|type"):
+        _write(ready, dependsOn=bad)
+
+
+def test_a_bad_cell_in_a_batch_writes_nothing_even_for_the_good_ones(ready):
+    good = {"alternativeId": "oriel", "criterionId": "capacity", "measure": "score", "value": 3,
+            "justification": "stated", "evidence": [S.SPAN], "dependsOn": ["durability"]}
+    with pytest.raises(ValueError, match="own criterion"):
+        ready["measures_write"](analysis_id=S.ID, contributor_id="bot", author=S.BOT, at=S.AT,
+                                cells=[good, {**good, "alternativeId": "fenwick", "dependsOn": ["capacity"]}])
+    assert ready["analysis_get"](analysis_id=S.ID, view="summary")["counts"]["byKind"].get("scored", 0) == 0
+
+
+def test_a_blank_takes_no_dependsOn(ready):
+    with pytest.raises(ValueError, match="blank asks no preference question"):
+        ready["measures_write"](analysis_id=S.ID, contributor_id="bot", author=S.BOT, at=S.AT, cells=[{
+            "alternativeId": "oriel", "criterionId": "capacity", "measure": "score",
+            "missing": {"code": "not-evidenced", "note": "silent"}, "dependsOn": ["durability"]}])
+
+
+def test_a_tombstoned_criterion_may_be_named_but_a_named_criterion_cannot_be_dropped(ready):
+    _write(ready, dependsOn=["ease-of-turning"])
+    keep = [S._criterion(c) for c in S.CRITERIA if c != "ease-of-turning"]
+    with pytest.raises(ValueError, match="ease-of-turning"):
+        ready["criteria_set"](analysis_id=S.ID, criteria=keep)  # only a dependsOn names it, and it is still referenced
+    ready["criteria_set"](analysis_id=S.ID, criteria=[
+        *keep, {**S._criterion("ease-of-turning"), "tombstoned": True}])
+    _write(ready, alternativeId="fenwick", dependsOn=["ease-of-turning"])  # a tombstoned criterion is still one
+
+
+def test_an_empty_list_alone_stamps_the_document_version_three():
+    runtime = build_runtime(blobs={}, now=lambda: S.AT)
+    verbs = bind(runtime)
+    verbs["analysis_open"](analysis_id=S.ID, question="which?", allow_skip_confirmation=True, at=S.AT)
+    verbs["alternatives_set"](analysis_id=S.ID, alternatives=[{"id": "oriel", "label": "Oriel"}])
+    verbs["criteria_set"](analysis_id=S.ID, criteria=[S._criterion(c) for c in S.CRITERIA])
+    _write(verbs, dependsOn=[])
+    assert runtime.store.read(S.ID)["schemaVersion"] == 3
+
+
+def test_an_import_applies_the_same_rule():
+    from rubricator.tools.importing import analysis_import
+
+    source = build_runtime(blobs={}, now=lambda: S.AT)
+    verbs = bind(source)
+    verbs["analysis_open"](analysis_id=S.ID, question="which?", allow_skip_confirmation=True, at=S.AT)
+    verbs["alternatives_set"](analysis_id=S.ID, alternatives=[{"id": "oriel", "label": "Oriel"}])
+    verbs["criteria_set"](analysis_id=S.ID, criteria=[S._criterion(c) for c in S.CRITERIA])
+    _write(verbs, dependsOn=["durability"])
+    exported = source.store.read(S.ID)
+    analysis_import(build_runtime(blobs={}).store, document=exported, analysis_id="ok")
+    for bad in (["capacity"], ["ghost"]):
+        exported["cells"][0]["assertions"][0]["dependsOn"] = bad
+        with pytest.raises(ValueError, match="dependsOn"):
+            analysis_import(build_runtime(blobs={}).store, document=exported, analysis_id="bad")
