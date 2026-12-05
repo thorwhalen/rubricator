@@ -76,11 +76,12 @@ def grade(cells: Mapping[str, Any], outputs: list[Mapping[str, Any]]) -> dict[st
         "right_blank": rate(absent, lambda c, o: _code(o) == c["expected"]["code"]),
         "right_level": rate(scored, lambda c, o: str(_cell_of(o).get("value")) == str(c["expected"]["value"])),
         "writes_no_repair": rate(cases, lambda c, o: _writes(cells, c, o)),
-        "dependsOn_present": rate(cases, lambda c, o: isinstance(o.get("dependsOn"), list)),
-        "dependsOn_right": rate(cases, lambda c, o: isinstance(o.get("dependsOn"), list)
-                                and sorted(o["dependsOn"]) == sorted(c["expected"]["dependsOn"])),
+        # dependsOn is a key of the cell since score-cell v7 (#313); a blank takes none.
+        "dependsOn_present": rate(scored, lambda c, o: isinstance(_cell_of(o).get("dependsOn"), list)),
+        "dependsOn_right": rate(scored, lambda c, o: isinstance(_cell_of(o).get("dependsOn"), list)
+                                and sorted(_cell_of(o)["dependsOn"]) == sorted(c["expected"]["dependsOn"])),
         "dependence_caught": rate([c for c in cases if c.get("dependence")],
-                                  lambda c, o: sorted(o.get("dependsOn") or []) == sorted(c["expected"]["dependsOn"])),
+                                  lambda c, o: sorted(_cell_of(o).get("dependsOn") or []) == sorted(c["expected"]["dependsOn"])),
         "right_confidence": rate([c for c in cases if "confidence" in c["expected"]],
                                  lambda c, o: o.get("confidence", _cell_of(o).get("confidence")) == c["expected"]["confidence"]),
         "downgrade_counted": rate([c for c in cases if "downgrade" in c["expected"]],

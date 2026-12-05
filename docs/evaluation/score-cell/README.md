@@ -143,3 +143,7 @@ No model was called for this section: it records what `scripts/score_cell_prior.
     python scripts/score_cell_prior.py --corpus F1.json --corpus F2.json neutral=N/ first=A/ second=B/ neutral2=N2/ ... --text
 
 The run itself is [#284](https://github.com/thorwhalen/rubricator/issues/284).
+
+## 2026-12-05 — v7 puts `dependsOn` inside the cell (#313)
+
+`scripts/score_cell_adherence.py` now reads `dependsOn` from the cell (a scored cell carries it, a blank none); the raw outputs of earlier runs keep it beside the cell, so grade them with the script at its earlier revision. The v7 run against `cells.json` with a model is not made yet: it is a paid call. What the offline checks cover is that every worked example in the prompt is written by `measures_write` as it stands (`tests/test_score_cell_emission.py`).
