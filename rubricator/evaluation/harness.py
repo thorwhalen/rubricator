@@ -242,7 +242,7 @@ def version_inputs(
 ) -> dict[str, Any]:
     """Every input that could change a number in the report, as one JSON record."""
     from rubricator.prompts import prompts as shipped_prompts
-    from rubricator.schema.pins import PINS, SCHEMA_TAG
+    from rubricator.schema.pins import PINS, SCHEMA_TAGS
     from rubricator.surface.frozen import definitions_digest
 
     served = shipped_prompts() if subject.prompts is None else subject.prompts
@@ -256,7 +256,7 @@ def version_inputs(
         "dependencies": {name: _distribution_version(name) for name in _RECORDED_DEPENDENCIES},
         "python": platform.python_version(),
         "toolSurface": {"definitionsSha256": definitions_digest()},
-        "schema": {"tag": SCHEMA_TAG, "sha256": {k: p.sha256 for k, p in sorted(PINS.items())}},
+        "schema": {"tags": {str(v): t for v, t in sorted(SCHEMA_TAGS.items())}, "sha256": {k: p.sha256 for k, p in sorted(PINS.items())}},
         "prompts": {
             pid: {"version": p.version, "sha256": hashlib.sha256(p.body.encode()).hexdigest()}
             for pid, p in sorted(served.items())

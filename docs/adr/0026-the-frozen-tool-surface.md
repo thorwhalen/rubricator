@@ -420,3 +420,15 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 **Decision: no row now.** The import stays `rubricator import FILE` and the core function, which any non-connector surface (the application of ADR-0025) can call with a file the person chose. Reopen when a connector user needs to import without a terminal *and* one of these exists: roots (or an equivalent folder policy) for a stdio `path` input, a host upload, or a fetch policy ADR. The row is then about 740 bytes, re-measured with the `path` or `uri` input in place of `document`, in the same change as the re-measured surface (#199), after weighing the host's deferred loading, since the surface is already past the line.
 
 **Nothing changes in code.** `frozen.py`, `MEASURED` and `AWAITING_MEASUREMENT` are untouched, and `DELIBERATELY_ABSENT` gains no entry: the import is absent because of a measured cost and a missing path, which this record states, not because it is forbidden.
+
+### 2026-12-05 — comparanda schema v2 and v3 are vendored and emittable; documents are stamped with the lowest version they need (#308)
+
+- **Status:** accepted
+- **Date:** 2026-12-05
+- **Deciders:** Thor Whalen (decided as recommended, owner, 2026-12-04; reversible by removing 2 and 3 from `EMITS`)
+
+**What changed.** `rubricator/schema/comparanda/` now holds `comparanda.v{1,2,3}.json` and `vocabularies.v{1,2,3}.json`, each pinned by sha256 to its own immutable tag (`SCHEMA_TAGS`), and `EMITS` is `{1, 2, 3}` (#127's explicit set, not a range). The three versions are additive: v2 adds `Assertion.confidence`, `Measurement.neutral` and the widened reject-code enum; v3 adds `Assertion.dependsOn`, `savedViews` and `viewSequences`. The vocabularies are identical in all three apart from their version number (a test holds that), so `VOCABULARY_VERSION` stays 1.
+
+**What is checked against what.** Fragments and the whole-frame write check use the newest vendored schema, which accepts everything an older one does. A document checked as a whole (`SchemaSource.validate`, an import) is judged by the version **it declares**, so a v1 file carrying a v3 field is refused and not excused. `merge_contributions` stamps the merged document with `required_version`, the lowest version that expresses it (the common case, nothing added since v1, stays 1 and costs one validation; a document no version accepts keeps its frame's declaration for the validators to report). A stored frame stays at version 1.
+
+**No tool row changes.** The `measures_write` cell shape is still the frozen closed one, so `confidence` and `dependsOn` are still refused at the tool; accepting `dependsOn` is #170 (its own amendment) and `confidence` is #126. The reject codes `criteria_reject` records are unchanged (still beside the frame, `ladder.REJECT_REASONS`); moving them into `rejectedCriteria` now that v2 carries them is a follow-up. `MEASURED` and the pinned digests do not move.

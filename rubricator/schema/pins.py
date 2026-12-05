@@ -32,12 +32,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
-__all__ = ["Pin", "PINS", "SCHEMA_TAG", "pin_problems", "read_pinned"]
+__all__ = ["Pin", "PINS", "SCHEMA_TAG", "SCHEMA_TAGS", "pin_problems", "read_pinned"]
 
-#: The companion repository's tag the vendored artifacts were copied from.
-SCHEMA_TAG = "schema-v1"
+#: The companion repository's tag each vendored version was copied from: one immutable tag per
+#: schema version, since a later tag also carries the earlier files but only its own is *the* v-N.
+SCHEMA_TAGS: Mapping[int, str] = {1: "schema-v1", 2: "schema-v2", 3: "schema-v3"}
 
-_RAW = f"https://raw.githubusercontent.com/thorwhalen/comparanda/{SCHEMA_TAG}/schema"
+#: The oldest tag, kept for callers that named a single one.
+SCHEMA_TAG = SCHEMA_TAGS[1]
+
+
+def _raw(version: int, name: str) -> str:
+    return f"https://raw.githubusercontent.com/thorwhalen/comparanda/{SCHEMA_TAGS[version]}/schema/{name}"
+
 
 _VENDORED_DIR = Path(__file__).parent / "comparanda"
 
@@ -52,14 +59,15 @@ class Pin:
 
 #: One pin per vendored file, keyed by its path relative to ``comparanda/``.
 PINS: Mapping[str, Pin] = {
-    "comparanda.v1.json": Pin(
-        source=f"{_RAW}/comparanda.v1.json",
-        sha256="c609bae104aa321583a387ef37b652c598846ca16bd913edd5e2cf6d4d7ac805",
-    ),
-    "vocabularies.v1.json": Pin(
-        source=f"{_RAW}/vocabularies.v1.json",
-        sha256="e42cd002779d0bda30d713c42bced3123aeee98ed008fa57e0ba84b30d7c4138",
-    ),
+    f"{kind}.v{version}.json": Pin(source=_raw(version, f"{kind}.v{version}.json"), sha256=sha)
+    for version, kind, sha in (
+        (1, "comparanda", "c609bae104aa321583a387ef37b652c598846ca16bd913edd5e2cf6d4d7ac805"),
+        (1, "vocabularies", "e42cd002779d0bda30d713c42bced3123aeee98ed008fa57e0ba84b30d7c4138"),
+        (2, "comparanda", "eab485cbd0fcf911b224415b814d7d9d52ccf153f3df64bd3423620a4160134e"),
+        (2, "vocabularies", "16ad6a69bffb58843ce1ea7c128bbf987465ec5b395cc104d8d4c2c729b94b5b"),
+        (3, "comparanda", "2bd8978251f1bcdf35901214c29ac92ad027231c47088a42ee0a045fdcec6eca"),
+        (3, "vocabularies", "6dc337e7c749c67d535b0a52b427818544dcaba3173077c597da74ceef50bc30"),
+    )
 }
 
 

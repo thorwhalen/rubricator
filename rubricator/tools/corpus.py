@@ -206,11 +206,13 @@ def _shapes() -> tuple[tuple[Any, frozenset[str], str], ...]:
     """
     from jsonschema import Draft202012Validator
 
-    from rubricator.schema.source import SchemaSource
+    from rubricator.schema.source import EMITS, vendored_schema
     from rubricator.surface.frozen import FROZEN_TOOLS
 
-    shapes = [(Draft202012Validator(SchemaSource.vendored().schema), frozenset({"alternatives", "criteria"}),
-               "a comparanda analysis document")]
+    # One per emittable version: a document is stamped with the version it needs (#308), so one
+    # written by an older build is still its output.
+    shapes = [(Draft202012Validator(vendored_schema(v).schema), frozenset({"alternatives", "criteria"}),
+               "a comparanda analysis document") for v in sorted(EMITS)]
     shapes += [
         (Draft202012Validator(spec.output_schema), frozenset(spec.output_schema["required"]),
          f"a {spec.name} result")

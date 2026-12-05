@@ -199,6 +199,14 @@ def merge_contributions(
     merged["renditions"] = list(merged.get("renditions", [])) + [
         dict(r) for r in renditions if r["id"] not in existing
     ]
+    # The lowest published version that expresses what the merge holds (#127, #308): a document
+    # using nothing added since v1 stays readable by the widest set of companion builds, and one
+    # carrying a later field says so. A document no version accepts keeps its frame's declaration,
+    # and the validators report it.
+    from rubricator.schema.source import required_version
+
+    fallback = merged.get("schemaVersion")
+    merged["schemaVersion"] = required_version(merged, fallback=fallback if isinstance(fallback, int) else None)
     return merged
 
 

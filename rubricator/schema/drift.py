@@ -9,10 +9,10 @@ It does no I/O of its own. :func:`drift` takes the companion's published
 tool layer has no network) and a test needs no network; the fetching lives in
 ``scripts/check_schema_drift.py``, run on a schedule by CI.
 
->>> drift({1: PINS["comparanda.v1.json"].sha256})
+>>> drift({v: PINS[f"comparanda.v{v}.json"].sha256 for v in EMITS})
 []
->>> drift({1: "0" * 64, 2: "1" * 64})
-['version 1: the companion publishes a different file than the vendored pin; re-vendor it from its tag, or find out why a published version changed.', 'version 2 is published by the companion and is not vendored; vendoring it and adding it to EMITS is a coordinated release.']
+>>> drift({1: "0" * 64, 4: "1" * 64})  # doctest: +ELLIPSIS
+['version 1: the companion publishes a different file than the vendored pin; ...', 'version 4 is published by the companion and is not vendored; ...', 'version 2 is vendored but ...', 'version 3 is vendored but ...']
 """
 
 from __future__ import annotations

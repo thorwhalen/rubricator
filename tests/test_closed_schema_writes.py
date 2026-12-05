@@ -98,7 +98,7 @@ def test_an_alternative_key_v1_has_no_slot_for_is_refused_not_stored(runtime) ->
         runtime,
         lambda: alternatives_set(runtime.store, analysis_id="a1",
                                  alternatives=[{"id": "x", "label": "X", "url": "u"}]),
-        r"refused, nothing was written: .*comparanda v1.* at \$\.alternatives\[0\]: Additional "
+        r"refused, nothing was written: .*comparanda v\d.* at \$\.alternatives\[0\]: Additional "
         r"properties are not allowed \('url' was unexpected\)\. Allowed here: description, ",
     )
 

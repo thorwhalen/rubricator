@@ -2065,7 +2065,7 @@ _ARGUMENT_FIELD = re.compile(r"^at \$\.cells\[\d+\]\.(at|authorId)(?=:)")
 
 _OFF_CONTRACT = (
     "refused, nothing was written: the stored analysis would be one the companion's closed "
-    "schema (comparanda v1) refuses: "
+    "schema (comparanda v" + str(max(EMITS)) + ") refuses: "
 )
 
 
@@ -2095,13 +2095,13 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
     try:
-        stored = _contract().identified_refusals(_as_stored(store.frame(analysis_id)))
+        stored = _contract().identified_refusals(_for_contract(store.frame(analysis_id)))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
     before = Counter(identity for _, identity in stored)
     introduced = []
-    for line, identity in _contract().identified_refusals(_as_stored(frame)):
+    for line, identity in _contract().identified_refusals(_for_contract(frame)):
         if before[identity]:
             before[identity] -= 1
         else:
@@ -2109,6 +2109,16 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     if introduced:
         raise ValueError(_OFF_CONTRACT + "; ".join(introduced))
     store.put_frame(analysis_id, frame)
+
+
+def _for_contract(frame: Any) -> Any:
+    """A frame as the newest vendored contract is checked against: its ``schemaVersion`` is that contract's.
+
+    A frame is stored at the lowest version (``min(EMITS)``) and a document is stamped with the
+    version it needs when merged (:func:`rubricator.schema.source.required_version`), so the
+    declaration on a stored frame is not what the check is about.
+    """
+    return {**_as_stored(frame), "schemaVersion": _contract().version}
 
 
 def _as_stored(value: Any) -> Any:

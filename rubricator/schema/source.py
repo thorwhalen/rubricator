@@ -30,7 +30,7 @@ from typing import Any, Iterable, Literal
 
 __all__ = [
     "SchemaSource", "SchemaProblem", "SUPPORTED_SCHEMA_VERSIONS", "SchemaOrigin", "VENDORED_PATH",
-    "explain", "published_schema_text", "EMITS", "emit_version", "vendored_schema",
+    "explain", "published_schema_text", "EMITS", "emit_version", "required_version", "vendored_schema",
 ]
 
 #: The schema versions this build can read and emit. Declared, not inferred, so
@@ -39,7 +39,7 @@ __all__ = [
 #: §3.3). A set, never a range: a range silently claims a version nobody tested.
 #: Adding a version means vendoring and pinning its file (:mod:`rubricator.schema.pins`),
 #: which :func:`published_schema_text` and a test hold to this set.
-EMITS: frozenset[int] = frozenset({1})
+EMITS: frozenset[int] = frozenset({1, 2, 3})
 
 SUPPORTED_SCHEMA_VERSIONS: tuple[int, ...] = tuple(sorted(EMITS))
 
@@ -50,10 +50,10 @@ def published_schema_text(version: int) -> str:
 
     >>> published_schema_text(1)[:1]
     '{'
-    >>> published_schema_text(2)
+    >>> published_schema_text(4)
     Traceback (most recent call last):
         ...
-    ValueError: no comparanda schema version 2 in this build; it supports 1.
+    ValueError: no comparanda schema version 4 in this build; it supports 1, 2, 3.
     """
     if version not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError(
@@ -69,9 +69,11 @@ SchemaOrigin = Literal["sketch", "published"]
 
 _SKETCH_PATH = Path(__file__).parent / "sketch.json"
 
-#: The companion's published contract, vendored into the wheel. The one place a
-#: version is chosen; the composition root and the write-path check both read it.
-VENDORED_PATH = Path(__file__).parent / "comparanda" / "comparanda.v1.json"
+#: The newest published contract vendored into the wheel: the one the write paths check against.
+#: The three versions are additive (v2 and v3 only add optional fields and widen one enum), so the
+#: newest accepts everything an older one does, and the *emitted* version is chosen per document
+#: by :func:`required_version`, lowest first.
+VENDORED_PATH = Path(__file__).parent / "comparanda" / f"comparanda.v{max(EMITS)}.json"
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,14 @@ class SchemaSource:
     #: Where it came from, for the record. A path or a URL, never secret.
     located_at: str
     supported_versions: tuple[int, ...] = field(default=SUPPORTED_SCHEMA_VERSIONS)
+    #: Check a whole document against the schema of the version it declares (the vendored set's
+    #: behaviour); fragments are always checked against ``schema``, the newest.
+    by_version: bool = False
+
+    @property
+    def version(self) -> int:
+        """The version this source checks documents against: its newest supported one."""
+        return max(self.supported_versions)
 
     @classmethod
     def sketch(cls) -> "SchemaSource":
@@ -264,6 +274,9 @@ class SchemaSource:
         A caller fixing an agent's output wants the whole list in one pass; an
         exception on the first failure turns one round-trip into five.
         """
+        declared = document.get("schemaVersion") if isinstance(document, dict) else None
+        if self.by_version and type(declared) is int and declared in self.supported_versions:
+            return vendored_schema(declared).validate(document)
         problems = [
             SchemaProblem(
                 path=".".join(str(p) for p in err.absolute_path),
@@ -338,7 +351,28 @@ def vendored_schema(version: int) -> SchemaSource:
 
 
 def _vendored() -> SchemaSource:
-    return vendored_schema(1)
+    newest = vendored_schema(max(EMITS))
+    return SchemaSource(
+        schema=newest.schema, origin="published", located_at=newest.located_at,
+        supported_versions=tuple(sorted(EMITS)), by_version=True,
+    )
+
+
+def required_version(document: dict[str, Any], *, fallback: int | None = None) -> int:
+    """The lowest emittable version that expresses ``document``; ``fallback`` (default: the newest) when none does.
+
+    The tolerant sibling of :func:`emit_version`: a merged read must always say *some* version,
+    and a document that no version accepts is reported by the validators, not hidden here. The
+    common case (nothing added since v1) costs one validation.
+
+    >>> required_version({"id": "x", "subject": {"question": "which?"}})
+    1
+    """
+    for version in sorted(EMITS):
+        # ``is_valid`` stops at the first problem; the full report is not wanted here.
+        if vendored_schema(version)._validator.is_valid({**document, "schemaVersion": version}):
+            return version
+    return max(EMITS) if fallback is None else fallback
 
 
 def emit_version(document: dict[str, Any]) -> int:
@@ -351,10 +385,10 @@ def emit_version(document: dict[str, Any]) -> int:
 
     >>> emit_version({"id": "x", "subject": {"question": "which?"}})
     1
-    >>> emit_version({"id": "x", "subject": {"question": "which?"}, "bogus": 1})
+    >>> emit_version({"id": "x", "subject": {"question": "which?"}, "bogus": 1})  # doctest: +ELLIPSIS
     Traceback (most recent call last):
         ...
-    ValueError: no emittable schema version (1) expresses this document; against 1: $: Additional properties are not allowed ('bogus' was unexpected)
+    ValueError: no emittable schema version (1, 2, 3) expresses this document; against 1: $: Additional properties are not allowed ('bogus' was unexpected) | against 2: ...
     """
     refused: list[str] = []
     for version in sorted(EMITS):
