@@ -141,7 +141,7 @@ now, and it agrees with the default the flag would inherit from `broader: not-as
 
 ### 2026-10-12 — the definition as comparanda v1 shipped it, and what is required of it
 
-- **Status:** accepted, with the refuse-or-report question open in [#138](https://github.com/thorwhalen/rubricator/issues/138)
+- **Status:** accepted; the refuse-or-report question was decided on 2026-10-12 (report), recorded in the amendment of 2026-12-05 below
 - **Date:** 2026-10-12
 
 [#27](https://github.com/thorwhalen/rubricator/issues/27) asked the companion for a structured definition. thorwhalen/comparanda#158 shipped it as `criteria[].definition = {objective?, question?, evidenceRule?, missingRules?: [{when, code}], exclusions?}`. Every field is optional there. The ten fields of the amendment above map as follows:
@@ -152,15 +152,15 @@ now, and it agrees with the default the flag would inherit from `broader: not-as
 | `missing_rule` | `definition.missingRules: [{when, code}]` | expected, as above; **a rule's code must resolve** (core, or declared on the analysis or the criterion), or authoring raises. This mirrors the honesty rule `missing-rule-code-defined` |
 | `level`, `preference` | `defaultMeasurement.level`, `.preference` | **always present**: the scale preset supplies both, and the companion requires `preference` on every measurement |
 | anchors | `defaultMeasurement.anchors` (not the definition; `CriterionDefinition.anchors` was removed) | **required at the preset's levels for ordinal scales only**; an anchor on a level the scale cannot take is refused |
-| `attribute_type` | **no slot**: the v1 shape is closed | not emitted; open in #138 |
+| `attribute_type` | **no slot**: the v1 shape is closed | not emitted (decided 2026-10-12: dropped from the required list, no slot requested; see the amendment of 2026-12-05) |
 
 **Why anchors are required for ordinal criteria only.** An ordinal level is a rank with no meaning of its own, so "3" means whatever the rater thinks it means unless an anchor writes down the evidence condition (ADR-0012). A nominal level is its own label, and an interval or ratio value is a number in a declared unit and range. Both already say what they mean, and an anchor on them would be a second, competing definition.
 
-**Refuse or report.** The amendment above says a missing required field is *rejected*. ADR-0024, written later, puts incompleteness in the family that informs. Until #138 is decided, `criteria_set` reports the gaps and refuses only what is malformed or dishonest. The record and the reality disagree on purpose here, and #138 is where they get reconciled.
+**Refuse or report.** The amendment above says a missing required field is *rejected*. ADR-0024, written later, puts incompleteness in the family that informs. `criteria_set` reports the gaps and refuses only what is malformed or dishonest; the amendment of 2026-12-05 below reconciles the record with that.
 
 ### 2026-10-12 — invalidation is derived from `definedInVersion`, not written as blanks
 
-- **Status:** accepted, pending the owner's confirmation in [#138](https://github.com/thorwhalen/rubricator/issues/138)
+- **Status:** accepted; confirmed on 2026-10-12, recorded in the amendment of 2026-12-05 below
 - **Date:** 2026-10-12
 
 [#28](https://github.com/thorwhalen/rubricator/issues/28) asked the companion for the version fields. thorwhalen/comparanda#159 shipped them with semantics that differ from the Decision above in two places. This package follows the companion, because the companion's write path refuses what the Decision describes.
@@ -173,4 +173,19 @@ now, and it agrees with the default the flag would inherit from `broader: not-as
 - *An editorial bump does not re-stamp stored measures.* The companion's `scoreHistoryProblems` refuses relabelling a stored assertion with a later version, because a stored score is immutable. Editorial instead means `definedInVersion` does not move, so nothing is superseded, and the set version still records that an edit happened.
 - *An invalidated cell is not overwritten with a `superseded-by-revision` blank.* Invalidation is **derived**: `supersededCells` is a deterministic function of the document, so it is still mandatory and still queryable. A resuming session separates *re-score against a revised definition* from *nobody has looked yet* by asking it, not by counting a code. Writing a tool-authored blank into every invalidated cell would put a second live assertion beside each score, which `independence-recorded` refuses, unless the blank supersedes the score. It can't do that here, because merge namespaces `supersededBy` per contributor, so no contributor can supersede another's assertion. It would also attribute a claim to an author who made none. The `superseded-by-revision` code is therefore unused, not withdrawn.
 
-`report_completeness` reports superseded cells beside its rates and does not fold them into `outstanding`, so the rates keep the companion's meaning. Whether a superseded cell should count as outstanding work, as the Consequences above say, is part of #138.
+`report_completeness` reports superseded cells beside its rates and does not fold them into `outstanding`, so the rates keep the companion's meaning. It was decided on 2026-10-12 that they do not (amendment of 2026-12-05 below).
+
+### 2026-12-05 — the refuse-or-report and invalidation questions are decided (#138)
+
+- **Status:** accepted
+- **Date:** 2026-12-05
+- **Deciders:** adopted as recommended on 2026-10-12 by a worker session under the owner's delegation, with the owner free to overrule in #138; confirmed as recommended by the owner on 2026-12-04 ("For the decisions: use recommended")
+
+Four questions were left open in the two 2026-10-12 amendments above. They are decided, each as recommended, and the code already behaves this way:
+
+1. **Report, don't refuse.** `criteria_set` returns `definitionGaps` (`{criterionId, fields}` per criterion) naming the definition fields a criterion lacks (`objective`, `question`, `evidenceRule`, `missingRules`, `exclusions`), and refuses what is malformed or dishonest, for example an undefined missing-rule code, an unknown key, an unknown scale, a preference or target the scale cannot take, a floor off the scale, an anchor off the scale, dropping a criterion that cells refer to, and, on purpose, an ordinal criterion with no anchor at a level its preset requires (the 2026-10-12 table above already requires them: without an anchor an ordinal level means whatever the rater thinks). This is ADR-0024's rule (incompleteness informs, only honesty rejects), and it keeps the elicitation loop (ADR-0005) from being blocked by the definitions the conversation is still producing. The 2026-08-21 amendment's "rejected" is superseded on this point. **Later:** refusal of an under-defined criterion belongs to the `strict-publication` ruleset, once #61 lands, not to authoring time.
+2. **`attribute_type` is dropped** from the required fields. The v1 shape is closed and has no slot; a slot can still be added by a later schema version, so this is the reversible direction. No request is filed with the companion.
+3. **Invalidation is derived**, not written. A revision makes a stored assertion superseded when its `criteriaVersion` is older than its criterion's `definedInVersion`; `supersededCells` reports it. Material is the default and editorial is declared by the caller. The `superseded-by-revision` missingness code therefore stays unused by the tools.
+4. **A superseded cell does not count as outstanding**, in `report_completeness` or in `analysis_get`'s `outstanding` rows and `counts.outstanding`: it is reported beside the rates, as `supersededCells` and `counts.superseded`, so the rates keep the companion's meaning (and they still hold the stage at 5, since work genuinely remains there). The Consequences above, which fold superseded cells into `outstanding`, are superseded on this point; it is a one-line change should the companion ever count them. The `terminal: false` of `superseded-by-revision` in the 2026-08-21 amendment now stands as a vocabulary fact only, since the tools never write that code. "Superseded" is strict: an assertion whose `criteriaVersion` is strictly older than its criterion's `definedInVersion`; an unversioned or unorderable one is reported separately (`unversioned`, `undetermined`), not counted as superseded.
+
+Tests: `tests/test_criterion_definition.py` holds report-not-refuse and the gap list; point 4 rests on the code's own comment in `report_completeness` and the superseded-cells tests of `analysis_get`.
