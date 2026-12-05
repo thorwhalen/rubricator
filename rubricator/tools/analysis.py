@@ -1759,21 +1759,39 @@ def _depends_on_problems(cell: Mapping[str, Any], criteria: Mapping[str, Any], w
 
 
 def _confidence_problems(cell: Mapping[str, Any], where: str) -> list[str]:
-    """``confidence`` is one of the three evidence-quality levels, and only a score has one (#126).
+    """``confidence`` grades a score's evidence: a blank takes none, nor does the confidence measure's own cell (#126).
 
-    ADR-0006: a blank's uncertainty is its missingness code, so a blank takes no confidence.
+    ADR-0006: a blank's uncertainty is its missingness code. The level set itself is the cell row's
+    closed enum, which refuses anything else before this runs. A cell on the declared ``confidence``
+    *measure* (#236) records a graded confidence already; grading the evidence of a confidence would
+    only invite a contradictory pair.
     """
-    from rubricator.surface.frozen import CONFIDENCE_LEVEL
-
-    given = cell.get("confidence")
-    if given is None:
+    if cell.get("confidence") is None:
         return []
-    levels = CONFIDENCE_LEVEL["enum"]
     out = []
-    if given not in levels:
-        out.append(f"{where}: confidence {given!r} is not one of {', '.join(levels)}")
     if cell.get("missing") is not None:
         out.append(f"{where}: a blank's uncertainty is its missingness code, so it takes no confidence")
+    if cell.get("measure", "score") == CONFIDENCE_MEASURE["name"]:
+        out.append(f"{where}: a cell on the confidence measure is itself a confidence, so it takes no confidence field")
+    return out
+
+
+def document_confidence_problems(document: Mapping[str, Any]) -> list[str]:
+    """:func:`_confidence_problems` over every assertion of a whole document: the import boundary's check (#126).
+
+    The schema closes the level set; this applies the rules it cannot (a blank, the confidence
+    measure) to a document made elsewhere, as :func:`document_depends_on_problems` does for ``dependsOn``.
+    """
+    out: list[str] = []
+    for cell in document.get("cells", []):
+        if not isinstance(cell, Mapping):
+            continue
+        for assertion in cell.get("assertions", []):
+            if isinstance(assertion, Mapping) and assertion.get("confidence") is not None:
+                out += _confidence_problems(
+                    {"confidence": assertion["confidence"], "missing": assertion.get("missing"),
+                     "measure": cell.get("measure", "score")},
+                    f"cell {cell.get('alternativeId')}/{cell.get('criterionId')}")
     return out
 
 
