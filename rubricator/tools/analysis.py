@@ -758,12 +758,16 @@ def criteria_reject(
 
     Adds to the analysis's ``rejectedCriteria``; ``criteria_set`` never touches
     it. Each entry is stored in comparanda's shape through
-    :func:`rubricator.ladder.rejection_record`: the ADR code prefixes ``reason``
-    and ``reasonCode`` is ``merged`` (with ``mergedIntoId``, a live criterion) or
-    ``other`` until the schema learns the five codes (request 19). An entry
+    :func:`rubricator.ladder.rejection_record`: ``reasonCode`` is the code
+    itself (``merged`` for ``merged-into``, with ``mergedIntoId``, a live
+    criterion), which schema v2 carries; the frame is stamped for the lowest
+    version that expresses it, never lower than it declares. Entries stored before v2 (``other``
+    with the code prefixing ``reason``) are rewritten in place. An entry
     already recorded, same label and reason, is not recorded twice.
     """
-    from rubricator.ladder import REJECT_REASONS, rejection_record
+    from rubricator.ladder import (
+        REJECT_REASONS, migrate_rejection, reject_code_of, rejection_record,
+    )
     from rubricator.surface.frozen import REJECTED_CRITERION
 
     frame = store.frame(analysis_id)
@@ -802,14 +806,19 @@ def criteria_reject(
         ))
     if problems:
         raise ValueError("refused, nothing was written: " + "; ".join(problems))
-    stored = [e for e in frame.get("rejectedCriteria", []) if isinstance(e, Mapping)]
-    seen = {(str(e.get("label", "")).casefold(), e.get("reason")) for e in stored}
-    fresh = [e for e in new if (e["label"].casefold(), e["reason"]) not in seen]
+    seen: dict[tuple[Any, ...], Mapping[str, Any]] = {}
+    for e in frame.get("rejectedCriteria", []):
+        if isinstance(e, Mapping):
+            m = migrate_rejection(e)
+            seen.setdefault((str(m.get("label", "")).casefold(), m.get("reasonCode"), m.get("reason")), m)
+    stored = list(seen.values())
+    fresh = [e for e in new if (e["label"].casefold(), e["reasonCode"], e["reason"]) not in seen]
     frame["rejectedCriteria"] = [*stored, *fresh]
+    _stamp_for_content(frame)
     _put_frame(store, analysis_id, frame)
     counts: dict[str, int] = {}
     for e in frame["rejectedCriteria"]:
-        code = str(e.get("reason", "")).partition(": ")[0] if ": " in str(e.get("reason", "")) else "unspecified"
+        code = reject_code_of(e)
         counts[code] = counts.get(code, 0) + 1
     total = len(frame["rejectedCriteria"])
     return {
@@ -820,6 +829,19 @@ def criteria_reject(
         "summary": f"{len(fresh)} rejected criteri{'on' if len(fresh) == 1 else 'a'} recorded; {total} in all"
         + (f" ({len(new) - len(fresh)} already recorded)" if len(new) != len(fresh) else ""),
     }
+
+
+def _stamp_for_content(frame: dict[str, Any]) -> None:
+    """Raise the frame's ``schemaVersion`` to the lowest version that expresses what it now holds.
+
+    Never lowers a declaration (a float ``3.0`` counts as 3), and leaves a frame no version
+    accepts as it is: the write check reports that.
+    """
+    from rubricator.schema.source import declared_version, required_version
+
+    declared = declared_version(frame)
+    needed = required_version(frame, fallback=declared if declared is not None else min(EMITS))
+    frame["schemaVersion"] = max(needed, declared or needed)
 
 
 def _unknown_keys_of(items: Sequence[Any], row: Mapping[str, Any], root: str) -> list[str]:

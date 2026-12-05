@@ -1,8 +1,8 @@
 """``criteria_reject`` records rejected criteria with ADR-0016's closed reason (#259, ADR-0026).
 
-The pinned comparanda ``reasonCode`` is another closed set, so each entry is
-stored as ``other`` (``merged`` for a merge) with the ADR code prefixed on
-``reason``, which keeps rejects countable until the schema learns the codes.
+Schema v2's ``reasonCode`` carries the ADR codes (``merged`` for ``merged-into``), so
+each entry is stored with its code and the reason as given (#311); the frame is stamped
+for v2. Entries stored before v2 (``other`` plus a code prefix on ``reason``) are migrated.
 """
 
 from __future__ import annotations
@@ -31,10 +31,10 @@ def store():
 
 def test_every_adr_code_has_a_stored_spelling() -> None:
     assert set(REJECT_REASON_CODES) == set(REJECT_REASONS)
-    assert {r["reasonCode"] for r in (rejection_record("l", c, "why", merged_into="m") for c in REJECT_REASONS)} == {"merged", "other"}
+    assert {r["reasonCode"] for r in (rejection_record("l", c, "why", merged_into="m") for c in REJECT_REASONS)} == {"merged", "means-objective", "not-controllable", "no-discrimination-expected", "user-rejected"}
 
 
-def test_a_reject_is_stored_with_the_code_on_its_reason_and_survives_criteria_set(store) -> None:
+def test_a_reject_is_stored_with_its_v2_code_and_survives_criteria_set(store) -> None:
     out = criteria_reject(store, analysis_id="a", at=AT, rejected=[
         {"label": "Brand", "code": "means-objective", "reason": "it serves reliability"},
         {"label": "Pace", "code": "merged-into", "reason": "the same as speed", "mergedIntoId": "speed", "proposedBy": "agent"},
@@ -42,12 +42,39 @@ def test_a_reject_is_stored_with_the_code_on_its_reason_and_survives_criteria_se
     assert (out["written"], out["total"]) == (2, 2)
     assert out["byCode"] == [{"code": "means-objective", "count": 1}, {"code": "merged-into", "count": 1}]
     assert store.frame("a")["rejectedCriteria"] == [
-        {"label": "Brand", "reason": "means-objective: it serves reliability", "reasonCode": "other", "at": AT},
-        {"label": "Pace", "reason": "merged-into: the same as speed", "reasonCode": "merged", "mergedIntoId": "speed",
+        {"label": "Brand", "reason": "it serves reliability", "reasonCode": "means-objective", "at": AT},
+        {"label": "Pace", "reason": "the same as speed", "reasonCode": "merged", "mergedIntoId": "speed",
          "proposedBy": "agent", "at": AT},
     ]
+    assert store.frame("a")["schemaVersion"] == 2
     criteria_set(store, analysis_id="a", criteria=[{"id": "speed", "label": "Speed", "anchors": ANCHORS}])
     assert len(store.frame("a")["rejectedCriteria"]) == 2
+
+
+def test_a_merge_alone_needs_no_v2(store) -> None:
+    criteria_reject(store, analysis_id="a", at=AT, rejected=[
+        {"label": "Pace", "code": "merged-into", "reason": "same", "mergedIntoId": "speed"}])
+    assert store.frame("a")["schemaVersion"] == 1
+
+
+def test_pre_v2_entries_are_migrated_and_still_counted(store) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [
+        {"label": "Brand", "reason": "means-objective: it serves reliability", "reasonCode": "other"},
+        {"label": "Pace", "reason": "merged-into: same", "reasonCode": "merged", "mergedIntoId": "speed"},
+        {"label": "Odd", "reason": "just a note", "reasonCode": "other"},
+    ]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[
+        {"label": "Brand", "code": "means-objective", "reason": "it serves reliability"}])
+    assert out["written"] == 0  # the migrated entry is the same record
+    assert store.frame("a")["rejectedCriteria"] == [
+        {"label": "Brand", "reason": "it serves reliability", "reasonCode": "means-objective"},
+        {"label": "Pace", "reason": "same", "reasonCode": "merged", "mergedIntoId": "speed"},
+        {"label": "Odd", "reason": "just a note", "reasonCode": "other"},
+    ]
+    assert out["byCode"] == [
+        {"code": "means-objective", "count": 1}, {"code": "merged-into", "count": 1}, {"code": "unspecified", "count": 1}]
 
 
 def test_the_same_reject_is_not_recorded_twice_and_later_ones_add(store) -> None:
@@ -84,3 +111,39 @@ def test_an_unknown_provenance_origin_is_refused(store) -> None:
     with pytest.raises(ValueError):
         criteria_set(store, analysis_id="a", criteria=[
             {"id": "speed", "label": "Speed", "anchors": ANCHORS, "provenance": {"origin": "a-guess"}}])
+
+
+@pytest.mark.parametrize("declared", [3, 3.0])
+def test_a_frame_declared_above_v2_keeps_its_version(store, declared) -> None:
+    frame = store.frame("a")
+    frame["schemaVersion"] = declared
+    store.put_frame("a", frame)
+    criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert store.frame("a")["schemaVersion"] == 3
+
+
+def test_a_reason_that_starts_like_a_code_is_stored_and_deduplicated_as_given(store) -> None:
+    one = {"label": "B", "code": "user-rejected", "reason": "user-rejected: nobody"}
+    criteria_reject(store, analysis_id="a", at=AT, rejected=[one])
+    again = criteria_reject(store, analysis_id="a", at=AT, rejected=[one])
+    assert again["written"] == 0
+    assert [e["reason"] for e in store.frame("a")["rejectedCriteria"]] == ["user-rejected: nobody"]
+
+
+def test_an_old_and_a_new_copy_of_one_reject_are_one_entry(store) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [
+        {"label": "Brand", "reason": "means-objective: why", "reasonCode": "other"},
+        {"label": "Brand", "reason": "why", "reasonCode": "means-objective"},
+    ]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "Colour", "code": "user-rejected", "reason": "r"}])
+    assert out["total"] == 2 and out["byCode"] == [{"code": "means-objective", "count": 1}, {"code": "user-rejected", "count": 1}]
+
+
+def test_an_old_entry_is_migrated_and_the_frame_stamped_even_when_nothing_new_is_written(store) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [{"label": "Brand", "reason": "means-objective: why", "reasonCode": "other"}]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "Brand", "code": "means-objective", "reason": "why"}])
+    assert out["written"] == 0 and store.frame("a")["schemaVersion"] == 2

@@ -446,3 +446,17 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 **Not changed.** `measures_mark_missing` takes no `dependsOn`. The `score-cell` and `score-column` prompts still emit `dependsOn` beside the cell; moving them to write it into the cell is a prompt change and needs an evaluation run (a follow-up). The step-6 review reading `dependsOn` as a double-counting candidate is #74's.
 
 **Re-measured? No.** No provider key was used, so there is no token count. The definitions change by 209 bytes (a property, one contract sentence, one failure clause); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 30,938 bytes, digest `47c42af3cdee`; the whole surface, 24 tools, 33,559 bytes, digest `63eaa4fda783`) and still names #199, which owes the count.
+
+### 2026-12-05 — `criteria_reject` stores the ADR-0016 codes in `reasonCode` (#311)
+
+- **Status:** accepted
+- **Date:** 2026-12-05
+- **Deciders:** Thor Whalen (decided as recommended, owner, 2026-12-04; the stored shape only, no tool definition changes)
+
+**Stored shape.** Comparanda schema v2 widened `rejectedCriteria[].reasonCode` to carry `means-objective`, `not-controllable`, `no-discrimination-expected` and `user-rejected`, and `merged` is its spelling of `merged-into`. `criteria_reject` now writes the code into `reasonCode` and the reason as given, with no `code: ` prefix on `reason` (`rubricator.ladder.REJECT_REASON_CODES` is still the one mapping). This supersedes the "How a code is stored, until comparanda extends its set" paragraph of the 2026-10-30 amendment, which asked the schema for this as comparanda request 19.
+
+**Stamping.** The frame is stamped with the lowest version that expresses what it holds (`rubricator.schema.source.required_version`), never lower than it declares: an entry using one of the four v2-only codes makes it 2; a merge alone needs nothing past v1, so a frame holding only merges stays at v1 and stays readable by the widest set of companion builds.
+
+**Migration.** An entry stored by the earlier shape (`reasonCode: other` with the code prefixing `reason`, or `merged` with a `merged-into: ` prefix) is rewritten to the v2 shape the next time `criteria_reject` writes the frame, and `byCode` counts it by `rubricator.ladder.reject_code_of`, which reads either shape, so old analyses count the same before and after. An entry that carries no ADR code stays as it is and counts as `unspecified`. Migration only recognises what the earlier code wrote (`other` with a non-merge code, `merged` with a `merged-into: ` prefix), so a v2 reason that happens to start like a code is left alone and migrating twice changes nothing; two copies of one reject, old and new, become one entry. Only `criteria_reject` migrates: until it next writes the frame, other readers see both shapes, and a call that records nothing new still rewrites (migrates and stamps) the frame.
+
+**Not changed.** The `criteria_reject` row (contract, input and output schemas) is unchanged, so `MEASURED` and the pinned digests do not move.
