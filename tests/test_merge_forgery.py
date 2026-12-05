@@ -10,11 +10,12 @@ merge and skipped, named, by the reader that tolerates broken files.
 from __future__ import annotations
 
 import json
+import warnings
 
 import pytest
 
 from rubricator.clock import fixed_clock
-from rubricator.merge import MergeProblem, author_collisions, merge_contributions
+from rubricator.merge import AuthorshipWarning, MergeProblem, author_collisions, merge_contributions
 from rubricator.store import AnalysisStore
 
 MOMENT = "2026-08-22T12:00:00Z"
@@ -66,12 +67,25 @@ def test_ben_s_scores_never_display_under_another_record() -> None:
         merge_contributions(FRAME, [("aaa", forged), ("ben", BEN)])
 
 
-def test_a_frame_author_cannot_be_redeclared_differently() -> None:
-    frame = {**FRAME, "authors": [_human("ben", "Ben")]}
+def test_a_contributor_s_own_record_wins_over_the_frame_s_with_a_warning() -> None:
+    """#197: a person can correct how they are named and typed; the frame cannot relabel them."""
+    frame = {**FRAME, "authors": [_human("ben", "Ana Smith")]}
+    own = _contribution([_human("ben", "Ben")], "ben")
+    with pytest.warns(AuthorshipWarning, match='declares author "ben" differently'):
+        merged = merge_contributions(frame, [("ben", own)])
+    assert merged["authors"] == [_human("ben", "Ben")]
+    assert [a["authorId"] for c in merged["cells"] for a in c["assertions"]] == ["ben"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # an identical record is not a clash, and warns of nothing
+        assert merge_contributions({**FRAME, "authors": [_human("ben", "Ben")]}, [("ben", BEN)])["authors"] == [_human("ben", "Ben")]
+
+
+def test_a_record_that_is_not_a_contributor_s_own_is_still_refused_against_the_frame() -> None:
+    cfo = _human("ana:cfo", "The CFO", principalId="ana")
+    frame = {**FRAME, "authors": [cfo]}
+    evil = _human("ana:cfo", "Someone else", principalId="ana")
     with pytest.raises(MergeProblem, match="the frame"):
-        merge_contributions(frame, [("ben", _contribution([_human("ben", "Evil")], "ben"))])
-    merged = merge_contributions(frame, [("ben", BEN)])
-    assert merged["authors"] == [_human("ben", "Ben")], "an identical record is not a clash"
+        merge_contributions(frame, [("ana", _contribution([evil], "ana:cfo"))])
 
 
 def test_a_frame_author_may_be_signed_only_by_its_principal() -> None:
@@ -149,14 +163,22 @@ def test_read_refuses_and_read_skipping_names_the_forger(store, forger, forged) 
     assert document["authors"] == [_human("ben", "Ben")]
 
 
-def test_read_skipping_leaves_out_both_sides_of_a_persona_clash(store) -> None:
+def test_a_stray_file_name_is_not_a_contributor_and_is_named(store) -> None:
+    """#197: ``ana:x.json`` cannot be anyone's file (the store refuses ``:`` on write), so it evicts nobody."""
     keys = [_place(store, c, d) for c, d in CLASH]
-    with pytest.raises(MergeProblem):
+    stray = store.contribution_key("a1", "ana:x")
+    assert keys[1] == stray and store.contributors("a1") == ["ana", "ben"]
+    with pytest.raises(MergeProblem, match="not a contributor's"):
         store.read("a1")
     document, skipped = store.read_skipping("a1")
-    assert [s["file"] for s in skipped] == keys
-    assert all('author "ana:x:p"' in s["because"] for s in skipped)
-    assert [a["authorId"] for c in document["cells"] for a in c["assertions"]] == ["ben"]
+    assert [s["file"] for s in skipped] == [stray]
+    assert "is not read" in skipped[0]["because"]
+    assert sorted(a["authorId"] for c in document["cells"] for a in c["assertions"]) == ["ana:x:p", "ben"]
+
+
+def test_the_backstop_still_leaves_out_both_sides_of_a_persona_clash() -> None:
+    """The merge-level check for two real contributors' personas colliding is unchanged (no store involved)."""
+    assert sorted(author_collisions(CLASH)) == ["ana", "ana:x"]
 
 
 def test_a_broken_file_still_reserves_its_contributor_s_id(store) -> None:

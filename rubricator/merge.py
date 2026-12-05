@@ -57,9 +57,11 @@ did would be a reduction that changes when a new contributor joins -- but the
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Collection, Sequence
 from typing import Any, Iterable, Mapping
 
-__all__ = ["merge_contributions", "author_collisions", "MergeProblem"]
+__all__ = ["merge_contributions", "author_collisions", "MergeProblem", "AuthorshipWarning"]
 
 
 class MergeProblem(ValueError):
@@ -74,6 +76,46 @@ def _namespaced(contributor_id: str, assertion_id: str) -> str:
     thing anyone asks of a cell with two values in it.
     """
     return f"{contributor_id}:{assertion_id}"
+
+
+class AuthorshipWarning(UserWarning):
+    """A contributor's own record replaced the frame's for the same id (#197)."""
+
+
+def _own_record_wins(
+    contributions: Sequence[tuple[str, Mapping[str, Any]]],
+    authors: dict[str, Any],
+    declared_by: dict[str, str],
+    frame_authors: dict[str, Any],
+    roster: Collection[str],
+) -> None:
+    """A contributor's own author record wins over the frame's record for the same id, with a warning (#197).
+
+    The frame keeps its authority over who is in the analysis, not over what a person says about
+    themselves: a person must be able to correct how they are named and typed, and a frame (a
+    hand-editable file) must not be able to relabel them. Only the record for the contributor's own
+    id, and only when the file's own record passes :func:`_check_author`: anything else is left to
+    the checks that follow, which refuse it. Done before any file is read for its signatures, so the
+    outcome does not depend on the order contributions are given in.
+    """
+    for contributor_id, contribution in contributions:
+        for author in contribution.get("authors", []):
+            if author.get("id") != contributor_id or contributor_id not in frame_authors:
+                continue
+            if author == frame_authors[contributor_id]:
+                continue
+            try:
+                _check_author(contributor_id, author, roster=roster)
+            except MergeProblem:
+                continue
+            warnings.warn(
+                f'the frame declares author "{contributor_id}" differently from contribution '
+                f'"{contributor_id}", which describes itself; the contribution\'s own record is used '
+                "(the frame's is ignored for this id).",
+                AuthorshipWarning, stacklevel=3,
+            )
+            authors[contributor_id] = frame_authors[contributor_id] = author
+            declared_by[contributor_id] = f'contribution "{contributor_id}"'
 
 
 def merge_contributions(
@@ -126,6 +168,8 @@ def merge_contributions(
     passes: dict[str, list[Any]] = {
         "procedures": list(merged.get("procedures", [])), "rounds": list(merged.get("rounds", [])),
     }
+
+    _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
 
     for contributor_id, contribution in contributions:
         own: dict[str, Any] = {}

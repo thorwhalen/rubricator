@@ -162,6 +162,23 @@ def check_id(value: str) -> str:
     return value
 
 
+def _usable_id(value: str) -> bool:
+    """Whether :func:`check_id` accepts ``value``."""
+    try:
+        check_id(value)
+    except ValueError:
+        return False
+    return True
+
+
+#: Why a contributions file is not read (#197): its name is one no contributor could have.
+_STRAY_NAME = (
+    "{files}: a contributor's id is 1 to 64 letters, digits, \"-\" or \"_\" (the store refuses "
+    "any other on write), so this file is not a contributor's and is not read; it would otherwise "
+    "take that id from whoever owns it. Rename it to the contributor's id, or remove it."
+)
+
+
 def memory_store() -> BytesStore:
     """An in-process store.
 
@@ -601,6 +618,23 @@ class AnalysisStore:
         return self._contributor_ids(analysis_id)
 
     def _contributor_ids(self, analysis_id: str) -> list[str]:
+        """The ids a contributor can have: the names of the ``.json`` files that pass :func:`check_id`.
+
+        A name no contributor could have (the store refuses ``:`` and the like on write) is a
+        stray file, not a contributor: counting it would let a half-written ``ana:cfo.json`` take
+        the id of Ana's persona and evict her real file (#197). :meth:`_stray_contribution_files`
+        names those.
+        """
+        return [name for name in self._contribution_names(analysis_id) if _usable_id(name)]
+
+    def _stray_contribution_files(self, analysis_id: str) -> list[str]:
+        """The keys of ``.json`` files in the contributions folder whose name no contributor could have."""
+        return [
+            self.contribution_key(analysis_id, name)
+            for name in self._contribution_names(analysis_id) if not _usable_id(name)
+        ]
+
+    def _contribution_names(self, analysis_id: str) -> list[str]:
         prefix = f"analyses/{analysis_id}/contributions/"
         # Only `.json` names are contributions: any other file there (a README, an
         # editor's backup) is not one, and naming it as a missing `.json` would
@@ -620,6 +654,10 @@ class AnalysisStore:
         stored analysis diffable.
         """
         self._require(analysis_id)
+        if stray := self._stray_contribution_files(analysis_id):
+            from rubricator.merge import MergeProblem
+
+            raise MergeProblem(_STRAY_NAME.format(files=", ".join(stray)))
         for contributor_id in self._contributor_ids(analysis_id):
             yield contributor_id, self._read(self.contribution_key(analysis_id, contributor_id))
 
@@ -792,6 +830,7 @@ class AnalysisStore:
             {"file": self.contribution_key(analysis_id, c), "because": why}
             for c, why in collisions.items()
         ]
+        skipped += [{"file": key, "because": _STRAY_NAME.format(files=key)} for key in self._stray_contribution_files(analysis_id)]
         skipped.sort(key=lambda s: s["file"])
         return [(c, d) for c, d in contributions if c not in collisions], skipped
 
