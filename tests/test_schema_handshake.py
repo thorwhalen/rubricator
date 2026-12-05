@@ -97,7 +97,7 @@ def test_an_import_is_judged_by_the_version_it_declares():
     from rubricator.compose import build_runtime
     from rubricator.tools.importing import analysis_import
 
-    ok = {**_merged(dependsOn=["other"])}
+    ok = {**_merged(dependsOn=[])}
     analysis_import(build_runtime(blobs={}).store, document=ok)  # declares 3, carries dependsOn
     bad = {**ok, "schemaVersion": 1}
     with pytest.raises(ValueError, match="dependsOn"):

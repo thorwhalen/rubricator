@@ -65,7 +65,9 @@ def analysis_import(
 
     declared = declared_version(document)
     contract = vendored_schema(declared) if declared in EMITS else _contract()
-    refusals = contract.refusals(document)
+    from rubricator.tools.analysis import document_depends_on_problems
+
+    refusals = contract.refusals(document) or document_depends_on_problems(document)
     if refusals:
         raise ValueError(_REFUSED + "the document is not one comparanda accepts: " + "; ".join(refusals))
     analysis_id = analysis_id if analysis_id is not None else document.get("id")
