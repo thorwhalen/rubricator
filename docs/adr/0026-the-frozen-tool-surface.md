@@ -460,3 +460,19 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 **Migration.** An entry stored by the earlier shape (`reasonCode: other` with the code prefixing `reason`, or `merged` with a `merged-into: ` prefix) is rewritten to the v2 shape the next time `criteria_reject` writes the frame, and `byCode` counts it by `rubricator.ladder.reject_code_of`, which reads either shape, so old analyses count the same before and after. An entry that carries no ADR code stays as it is and counts as `unspecified`. Migration only recognises what the earlier code wrote (`other` with a non-merge code, `merged` with a `merged-into: ` prefix), so a v2 reason that happens to start like a code is left alone and migrating twice changes nothing; two copies of one reject, old and new, become one entry. Only `criteria_reject` migrates: until it next writes the frame, other readers see both shapes, and a call that records nothing new still rewrites (migrates and stamps) the frame.
 
 **Not changed.** The `criteria_reject` row (contract, input and output schemas) is unchanged, so `MEASURED` and the pinned digests do not move.
+
+### 2026-12-05 — `measures_write` takes `confidence` per cell (#126)
+
+- **Status:** accepted
+- **Date:** 2026-12-05
+- **Deciders:** Thor Whalen (decided as recommended, owner, 2026-12-04; additive and reversible)
+
+**One input addition.** The cell gains `confidence`, an optional closed `high | medium | low`: the quality of the evidence behind a score, as ADR-0006 defines it, never the model's certainty (ADR-0012 keeps `certainty` out of a delivered analysis, so it has no field here). It lands on the stored assertion, in comparanda schema v2's `Assertion.confidence` (request 17, comparanda#307, vendored in #310); a document carrying one is stamped version 2 when read (3 when it also carries `dependsOn`), and one that never uses it stays at 1. Property order keeps reasoning before value: `confidence` follows `dependsOn` and precedes `value` (ADR-0013).
+
+**Semantics.** Absent means no grade was given. A blank (`missing`) takes none, because a blank's uncertainty is its missingness code (ADR-0006), and a cell that carries both is refused with nothing written, naming the cell. A level outside the three is refused at the schema and again in the tool, so a direct call cannot store one. `analysis_import` already judges a document by the version it declares, and the schema closes the field, so a document made elsewhere gets the same levels.
+
+**Not the `confidence_scale` measure.** A criterion may still declare a separate `confidence` *measure* (`criteria_set`'s `confidence_scale`, #236) and score it as its own cell; that records a graded measurement on the criterion's own scale and is unchanged. The new field is the assertion's own evidence-quality grade; the two are independent and the report that reads the measure (`lowConfidence`) still reads the measure.
+
+**Not changed.** `measures_mark_missing` takes none. The `score-cell` and `score-column` prompts still emit `confidence` beside the cell; moving it into the cell is a prompt change and needs an evaluation run (a follow-up, filed with this amendment).
+
+**Re-measured? No.** No provider key was used, so there is no token count. The definitions change by 174 bytes (a property, one contract sentence, one failure clause); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 31,112 bytes, digest `ee85977fca14`; the whole surface, 24 tools, 33,733 bytes, digest `4845a726f423`) and still names #199, which owes the count.

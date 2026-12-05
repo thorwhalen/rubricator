@@ -1068,6 +1068,7 @@ def measures_write(
             perturbation=perturbation,
             criteria_version=criteria_version,
             depends_on=cell.get("dependsOn"),
+            confidence=cell.get("confidence"),
         )
         if cell_facts is not None:
             assertion["procedureId"] = resolved_procedure_id(facts, signer, contribution)
@@ -1728,6 +1729,7 @@ def _cell_problems(
             out.append(problem)
     out += [f"{where}: {p}" for p in profile_problems(cell.get("evidence") or [])]
     out += _depends_on_problems(cell, criteria, where)
+    out += _confidence_problems(cell, where)
     return out
 
 
@@ -1753,6 +1755,25 @@ def _depends_on_problems(cell: Mapping[str, Any], criteria: Mapping[str, Any], w
     repeated = sorted(c for c, n in Counter(given).items() if n > 1)
     if repeated:
         out.append(f"{where}: dependsOn names {', '.join(repeated)} more than once")
+    return out
+
+
+def _confidence_problems(cell: Mapping[str, Any], where: str) -> list[str]:
+    """``confidence`` is one of the three evidence-quality levels, and only a score has one (#126).
+
+    ADR-0006: a blank's uncertainty is its missingness code, so a blank takes no confidence.
+    """
+    from rubricator.surface.frozen import CONFIDENCE_LEVEL
+
+    given = cell.get("confidence")
+    if given is None:
+        return []
+    levels = CONFIDENCE_LEVEL["enum"]
+    out = []
+    if given not in levels:
+        out.append(f"{where}: confidence {given!r} is not one of {', '.join(levels)}")
+    if cell.get("missing") is not None:
+        out.append(f"{where}: a blank's uncertainty is its missingness code, so it takes no confidence")
     return out
 
 

@@ -156,6 +156,7 @@ def sign(
     perturbation: Mapping[str, Any] | None = None,
     criteria_version: str | None = None,
     depends_on: list[str] | None = None,
+    confidence: str | None = None,
 ) -> dict[str, Any]:
     """Build one assertion, signed by ``author``.
 
@@ -187,6 +188,10 @@ def sign(
     ``depends_on`` is the other criteria whose assessment could change this cell's level (comparanda
     schema v3, #170): ``None`` leaves the key out (not asked), ``[]`` records "asked, none". The ids
     are checked against the analysis by the tool layer, which knows the criteria.
+
+    ``confidence`` is the evidence-quality level of the cell's score, ``high``, ``medium`` or ``low``
+    (comparanda schema v2, #126; ADR-0006: evidence quality, not model certainty). ``None`` leaves
+    the key out. It is checked against the level set by the tool layer.
 
     >>> sign({'id': 'bot'}, at='t', assertion_id='s1', value=3, independence='in-session')
     Traceback (most recent call last):
@@ -227,6 +232,8 @@ def sign(
     if depends_on is not None:
         # Present and empty means "asked, none"; absent means the question was not asked.
         assertion["dependsOn"] = list(depends_on)
+    if confidence is not None:
+        assertion["confidence"] = confidence
     return assertion
 
 
