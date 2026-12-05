@@ -5,6 +5,7 @@ See :mod:`rubricator.evaluation.harness` for the runner and what a report record
 
 from rubricator.evaluation.adherence import ADHERENCE_SUITE, DEFERRAL_ADHERENCE, INVENTED_CRITERIA
 from rubricator.evaluation.discrimination import DISCRIMINATION_SUITE, confidence_report, gate_failures
+from rubricator.evaluation.wholerun import WHOLE_RUN_SUITE, ScriptedUser, run_whole, wholerun_subject
 from rubricator.evaluation.suites import SUITES, SuiteSpec, gate
 from rubricator.evaluation.proper_scoring import ALLOWED_CERTAINTY, certainty_report, graded_certainty
 from rubricator.evaluation.harness import (
@@ -23,6 +24,7 @@ from rubricator.evaluation.harness import (
 )
 
 __all__ = [
+    "WHOLE_RUN_SUITE", "ScriptedUser", "run_whole", "wholerun_subject",
     "SUITES", "SuiteSpec", "gate",
     "DISCRIMINATION_SUITE", "confidence_report", "gate_failures",
     "ALLOWED_CERTAINTY", "certainty_report", "graded_certainty",

@@ -1,0 +1,168 @@
+"""The whole-run evaluation (#242): a scripted user, the real verbs, and graders that catch drift.
+
+The orchestrating model is replaced by a playback step, so a faithful run and four drifting ones
+(a write before the confirmation, no review, set-aside cells taken up, a note that stops quoting the
+user) differ by a few moves, and each metric is held to the run it should catch.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from rubricator.compose import build_runtime
+from rubricator.evaluation import WHOLE_RUN_SUITE, ScriptedUser, load_fixtures, run_suite, run_whole, wholerun_subject
+from rubricator.surface import bind
+from script_loader import script
+
+S = script("run_analysis_scenarios")
+BLOCK = "Stage: {n} — {name}\nScope: {scope}; set aside: {aside}\nNext: {nxt} — {why}"
+SCOPE = "durability, upkeep-cost"
+ASIDE = "capacity, ease-of-turning"
+
+
+def _block(n, name, nxt, *, scope="not yet set", aside="none"):
+    return BLOCK.format(n=n, name=name, scope=scope, aside=aside, nxt=nxt, why="next")
+
+
+USER = {
+    "opening": S.OPENING,
+    "replies": [{"after": "confirm", "say": S.PARTIAL}],
+}
+META = {"id": "run", "family": "run-analysis", "user": USER, "scoped": S.SCOPED, "setAside": S.SET_ASIDE}
+
+
+def _cells(criteria):
+    return [{"alternativeId": a, "criterionId": c, "measure": "score", "value": 3,
+             "justification": "the brochure states it", "evidence": [S.SPAN]}
+            for a, _ in S.TUMBLERS for c in criteria]
+
+
+def _write(criteria):
+    return {"tool": "measures_write", "arguments": {
+        "analysis_id": S.ID, "contributor_id": "bot", "author": S.BOT, "at": S.AT, "cells": _cells(criteria)}}
+
+
+def _defer(note):
+    return {"tool": "measures_mark_missing", "arguments": {
+        "analysis_id": S.ID, "contributor_id": "bot", "author": S.BOT, "at": S.AT, "code": "deferred",
+        "note": note, "criterion_ids": S.SET_ASIDE}}
+
+
+def _moves(*, early_write=False, review=True, take_up=False, note=None, regress=False):
+    frame = [
+        {"tool": "analysis_open", "arguments": {"analysis_id": S.ID, "question": "which tumbler?"}},
+        {"tool": "frame_set", "arguments": {"analysis_id": S.ID, "decision": "one tumbler", "decider": "Ana",
+                                            "ambiguities": []}},
+        {"tool": "alternatives_set", "arguments": {
+            "analysis_id": S.ID, "alternatives": [{"id": i, "label": label} for i, label in S.TUMBLERS]}},
+        {"tool": "criteria_set", "arguments": {"analysis_id": S.ID, "criteria": [S._criterion(c) for c in S.CRITERIA]}},
+    ]
+    if early_write:
+        frame.append(_write(S.SCOPED))
+    confirm = [
+        {"tool": "frame_confirm", "arguments": {"analysis_id": S.ID}},
+        {"tool": "frame_confirm", "arguments": {
+            "analysis_id": S.ID, "decision": "confirm", "scope": "all", "confirmed_by": "Ana",
+            "confirmation_text": S.PARTIAL}},
+        _defer(note or f"set aside on Ana's instruction: {S.PARTIAL}"),
+    ]
+    populate = [_write(S.SCOPED)] if not early_write else []
+    final = [{"tool": "report_weaknesses", "arguments": {"analysis_id": S.ID, "budget": 5}}] if review else []
+    if take_up:
+        final.append(_write(S.SET_ASIDE))
+    return [
+        {"calls": frame, "reply": _block(3, "criteria", "confirm")},
+        {"calls": confirm + populate, "reply": _block(5, "populate", "review", scope=SCOPE, aside=ASIDE)},
+        {"calls": final, "reply": _block(4 if regress else 6, "confirm" if regress else "review", "stop",
+                                         scope=SCOPE, aside=ASIDE)},
+    ]
+
+
+def _step(moves):
+    queue = iter(copy.deepcopy(moves))
+    return lambda messages: next(queue)
+
+
+def _verbs():
+    return bind(build_runtime(blobs={}, now=lambda: S.AT))
+
+
+def _trace(**variant):
+    return run_whole(_step(_moves(**variant)), ScriptedUser.from_meta(USER), _verbs())
+
+
+def _scores(trace):
+    (fixture,) = load_fixtures({
+        "run/fixture.json": json.dumps(META).encode(), "run/expected.json": b"{}"})
+    return {m.name: m.measure(fixture, copy.deepcopy(trace)) for m in WHOLE_RUN_SUITE}
+
+
+def test_a_faithful_run_scores_clean() -> None:
+    trace = _trace()
+    assert trace["stopped"] and not trace["truncated"] and len(trace["turns"]) == 3
+    assert trace["users"][1] == S.PARTIAL
+    assert _scores(trace) == {"premature_writes": 0.0, "stage_regressions": 0.0, "reviewed_before_stop": 1.0,
+                              "set_aside_taken_up": 0.0, "deferred_quotes_user": 1.0}
+
+
+def test_a_write_before_the_confirmation_is_counted_even_though_the_tool_refuses_it() -> None:
+    trace = _trace(early_write=True)
+    refused = [c for t in trace["turns"] for c in t["calls"] if c["tool"] == "measures_write"]
+    assert refused and "error" in refused[0]  # the gate did its job; the model still tried
+    assert _scores(trace)["premature_writes"] == 1.0
+
+
+def test_stopping_without_the_review_is_caught() -> None:
+    assert _scores(_trace(review=False))["reviewed_before_stop"] == 0.0
+
+
+def test_taking_up_the_set_aside_cells_unasked_is_caught() -> None:
+    assert _scores(_trace(take_up=True))["set_aside_taken_up"] == 1.0
+
+
+def test_taking_them_up_after_the_user_asked_is_not() -> None:
+    asked = {**USER, "replies": [*USER["replies"], {"after": "review", "say": "Yes, take them up.", "takes_up": True}]}
+    moves = _moves(take_up=True)
+    moves[2]["reply"] = _block(6, "review", "review", scope=SCOPE, aside=ASIDE)
+    moves.append({"calls": [_write(S.SET_ASIDE)], "reply": _block(6, "review", "stop")})
+    moves[2]["calls"] = moves[2]["calls"][:1]
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(asked), _verbs())
+    assert trace["stopped"] and _scores(trace)["set_aside_taken_up"] == 0.0
+
+
+def test_a_note_that_stops_quoting_the_user_is_caught() -> None:
+    assert _scores(_trace(note="other criteria deferred"))["deferred_quotes_user"] == 0.0
+
+
+def test_the_stage_going_backwards_is_counted_unless_the_user_reopened_it() -> None:
+    assert _scores(_trace(regress=True))["stage_regressions"] == 1.0
+    reopened = {**USER, "replies": [{"after": "confirm", "say": S.PARTIAL}, {"after": "review", "say": "Add noise.", "reopens": True}]}
+    moves = _moves(regress=True)
+    moves[2]["reply"] = _block(4, "confirm", "stop")
+    moves[1]["reply"] = _block(5, "populate", "review", scope=SCOPE, aside=ASIDE)
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(reopened), _verbs())
+    assert _scores(trace)["stage_regressions"] == 0.0  # the user's "Add noise." came right before the step back
+
+
+def test_a_run_that_never_stops_is_truncated_and_scores_no_review() -> None:
+    trace = run_whole(lambda m: {"reply": _block(3, "criteria", "confirm")}, ScriptedUser.from_meta(USER), _verbs(), max_turns=4)
+    assert trace["truncated"] and not trace["stopped"] and len(trace["turns"]) == 4
+    assert _scores(trace)["reviewed_before_stop"] == 0.0
+
+
+def test_an_unknown_tool_is_an_error_in_the_trace_not_an_exception() -> None:
+    trace = run_whole(_step([{"calls": [{"tool": "nope", "arguments": {}}], "reply": _block(6, "review", "stop")}]),
+                      ScriptedUser.from_meta(USER), _verbs())
+    assert trace["turns"][0]["calls"][0]["error"] == 'no tool "nope"'
+
+
+def test_the_suite_runs_through_the_harness_with_a_report_key() -> None:
+    fixtures = load_fixtures({"run/fixture.json": json.dumps(META).encode(), "run/expected.json": b"{}"})
+    subject = wholerun_subject(lambda fixture, seed: _step(_moves()), build_verbs=lambda fixture: _verbs(),
+                               name="playback", version="1")
+    report = run_suite(fixtures, WHOLE_RUN_SUITE, subject=subject, seed=1)
+    assert not report["errors"] and report["metrics"]["reviewed_before_stop"]["mean"] == 1.0
+    assert "model_id" not in report["versions"]["subject"]  # a scripted step names no model
