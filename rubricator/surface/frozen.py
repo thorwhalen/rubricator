@@ -222,6 +222,9 @@ EVIDENCE = obj(
 #: constrained decoding, and in the connector this argument *is* the judgement.
 #: ``justification`` and ``evidence`` come before ``value`` and ``missing``, and
 #: a test holds that order, because nothing else in the schema would notice.
+#: Evidence quality of a score, not model certainty (ADR-0006, ADR-0012): comparanda's
+#: ``Assertion.confidence`` (schema v2). ``certainty`` is never stored.
+CONFIDENCE_LEVEL = enum("high", "medium", "low")
 CELL = obj(
     {
         "alternativeId": S, "criterionId": S, "measure": S, "assertionId": S,
@@ -229,6 +232,7 @@ CELL = obj(
         "justification": S,
         "evidence": arr(EVIDENCE),
         "dependsOn": arr(S),
+        "confidence": CONFIDENCE_LEVEL,
         "value": SCALAR,
         "missing": obj({"code": S, "note": S}, ("code",)),
         "independence": INDEPENDENCE,
@@ -639,6 +643,7 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
             "a rung the pass contradicts. A re-score replaces the writer's own earlier claim "
             "by naming it in supersedes: that assertion stays, marked superseded. "
             "dependsOn lists the other criteria that could change a cell's level; [] says none. "
+            "confidence grades a score's evidence (high, medium, low), never the model's certainty. "
             "Honesty rules run before the bytes land (ADR-0024)."
         ),
         determinism="Schema validation and the honesty rules over the merged document; the moment is supplied, never read from a clock.",
@@ -646,7 +651,7 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
             "Refused with nothing written: an analysis the user has not confirmed "
             "(frame_confirm), a cell on an unknown criterion, a reused assertion id, a "
             "criteria-version mismatch, a supersedes naming no assertion of the writer's own in "
-            "that cell, a dependsOn naming the cell's own criterion or one the analysis lacks, or an "
+            "that cell, a dependsOn naming the cell's own criterion or one the analysis lacks, a confidence on a blank, or an "
             "honesty violation such as a second claim on a cell with no independence recorded."
         ),
         input_schema=obj(
@@ -1178,11 +1183,11 @@ MEASURED: Mapping[str, Any] = {
 AWAITING_MEASUREMENT: Mapping[str, Any] | None = {
     "issue": 199,
     "advertised": {
-        "tools": 21, "bytes": 30938,
-        "sha256": "47c42af3cdeed0dd8a889c703ef5d47618a43ae0eff19396db2d0d923c5aa70b",
+        "tools": 21, "bytes": 31112,
+        "sha256": "ee85977fca14b3a0e5ab4cf0f636d0224b08882e667a975ecea879bf1e189a2a",
     },
     "wholeSurface": {
-        "tools": 24, "bytes": 33559,
-        "sha256": "63eaa4fda783f49728cd60473f024c052b17991c0b43e15f1633887de250f0de",
+        "tools": 24, "bytes": 33733,
+        "sha256": "4845a726f4239b6d178aeaf4cec99d31690315cddc0b4b51a8b455fcc03c4473",
     },
 }

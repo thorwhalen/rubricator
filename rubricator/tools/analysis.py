@@ -1068,6 +1068,7 @@ def measures_write(
             perturbation=perturbation,
             criteria_version=criteria_version,
             depends_on=cell.get("dependsOn"),
+            confidence=cell.get("confidence"),
         )
         if cell_facts is not None:
             assertion["procedureId"] = resolved_procedure_id(facts, signer, contribution)
@@ -1728,6 +1729,7 @@ def _cell_problems(
             out.append(problem)
     out += [f"{where}: {p}" for p in profile_problems(cell.get("evidence") or [])]
     out += _depends_on_problems(cell, criteria, where)
+    out += _confidence_problems(cell, where)
     return out
 
 
@@ -1753,6 +1755,43 @@ def _depends_on_problems(cell: Mapping[str, Any], criteria: Mapping[str, Any], w
     repeated = sorted(c for c, n in Counter(given).items() if n > 1)
     if repeated:
         out.append(f"{where}: dependsOn names {', '.join(repeated)} more than once")
+    return out
+
+
+def _confidence_problems(cell: Mapping[str, Any], where: str) -> list[str]:
+    """``confidence`` grades a score's evidence: a blank takes none, nor does the confidence measure's own cell (#126).
+
+    ADR-0006: a blank's uncertainty is its missingness code. The level set itself is the cell row's
+    closed enum, which refuses anything else before this runs. A cell on the declared ``confidence``
+    *measure* (#236) records a graded confidence already; grading the evidence of a confidence would
+    only invite a contradictory pair.
+    """
+    if cell.get("confidence") is None:
+        return []
+    out = []
+    if cell.get("missing") is not None:
+        out.append(f"{where}: a blank's uncertainty is its missingness code, so it takes no confidence")
+    if cell.get("measure", "score") == CONFIDENCE_MEASURE["name"]:
+        out.append(f"{where}: a cell on the confidence measure is itself a confidence, so it takes no confidence field")
+    return out
+
+
+def document_confidence_problems(document: Mapping[str, Any]) -> list[str]:
+    """:func:`_confidence_problems` over every assertion of a whole document: the import boundary's check (#126).
+
+    The schema closes the level set; this applies the rules it cannot (a blank, the confidence
+    measure) to a document made elsewhere, as :func:`document_depends_on_problems` does for ``dependsOn``.
+    """
+    out: list[str] = []
+    for cell in document.get("cells", []):
+        if not isinstance(cell, Mapping):
+            continue
+        for assertion in cell.get("assertions", []):
+            if isinstance(assertion, Mapping) and assertion.get("confidence") is not None:
+                out += _confidence_problems(
+                    {"confidence": assertion["confidence"], "missing": assertion.get("missing"),
+                     "measure": cell.get("measure", "score")},
+                    f"cell {cell.get('alternativeId')}/{cell.get('criterionId')}")
     return out
 
 
