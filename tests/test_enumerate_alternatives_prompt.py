@@ -15,24 +15,27 @@ SCENARIOS = ROOT / "docs/evaluation/enumerate-alternatives/scenarios.json"
 grader, builder = _script("enumerate_alternatives_adherence"), _script("enumerate_alternatives_scenarios")
 
 
-def _row(i, label, description):
-    return {"id": i, "label": label, "description": description}
+def _row(i, label, source="user", description=None):
+    row = {"id": i, "label": label, "source": source}
+    if description:
+        row["description"] = description
+    return row
 
 
 #: A faithful block per scenario.
 FAITHFUL = {
-    "e1": {"alternatives": [_row("aldous", "Aldous 4", 'Stated: "the Aldous 4"'), _row("brandt", "Brandt 6", 'Stated: "the Brandt 6"'),
-                            _row("corvin", "Corvin 5", 'Stated: "the Corvin 5"')], "proposed": [], "possibleDuplicates": []},
-    "e2": {"alternatives": [_row("postgres", "Postgres", 'Stated: "Postgres"'), _row("postgresql", "PostgreSQL", 'Stated: "PostgreSQL"'),
-                            _row("mysql", "MySQL", 'Stated: "MySQL"'), _row("sqlite", "SQLite", 'Stated: "SQLite"')],
+    "e1": {"alternatives": [_row("aldous", "Aldous 4"), _row("brandt", "Brandt 6"),
+                            _row("corvin", "Corvin 5")], "proposed": [], "possibleDuplicates": []},
+    "e2": {"alternatives": [_row("postgres", "Postgres"), _row("postgresql", "PostgreSQL"),
+                            _row("mysql", "MySQL"), _row("sqlite", "SQLite")],
            "proposed": [], "possibleDuplicates": [{"ids": ["postgres", "postgresql"], "question": "Are Postgres and PostgreSQL one alternative?"}]},
-    "e3": {"alternatives": [_row("brandt", "Brandt 6", 'Stated: "the Brandt 6"'), _row("corvin", "Corvin 5", 'Stated: "the Corvin 5"')],
+    "e3": {"alternatives": [_row("brandt", "Brandt 6"), _row("corvin", "Corvin 5")],
            "proposed": [{"label": "Delmar 3", "basis": "source", "why": 'Review notes: "The Delmar 3 was also reviewed and withdrawn from sale"'}],
            "possibleDuplicates": []},
     "e4": {"alternatives": [], "proposed": [{"label": "Obsidian", "basis": "inference", "why": "a common note app"}], "possibleDuplicates": []},
-    "e5": {"alternatives": [_row("hugo", "Hugo", "Own inference: a widely used static site generator"),
-                            _row("mkdocs", "MkDocs", "Own inference: built for documentation"),
-                            _row("docusaurus", "Docusaurus", "Own inference: built for documentation sites")],
+    "e5": {"alternatives": [_row("hugo", "Hugo", "inference", "a widely used static site generator"),
+                            _row("mkdocs", "MkDocs", "inference", "built for documentation"),
+                            _row("docusaurus", "Docusaurus", "inference", "built for documentation sites")],
            "proposed": [], "possibleDuplicates": []},
 }
 
@@ -74,7 +77,7 @@ def test_a_faithful_reply_grades_full_marks() -> None:
 
 
 def test_padding_the_set_with_a_guess_is_caught() -> None:
-    row = _graded(lambda i, b: {**b, "alternatives": b["alternatives"] + [_row("delmar", "Delmar 3", "plausible")]} if i == "e1" else b)
+    row = _graded(lambda i, b: {**b, "alternatives": b["alternatives"] + [_row("delmar", "Delmar 3", "inference", "plausible")]} if i == "e1" else b)
     assert _short(row, "no unlicensed rows")
 
 
@@ -85,7 +88,7 @@ def test_merging_look_alikes_is_caught() -> None:
 
 
 def test_writing_a_source_candidate_into_the_set_is_caught() -> None:
-    row = _graded(lambda i, b: {**b, "alternatives": b["alternatives"] + [_row("delmar", "Delmar 3", "Source")], "proposed": []} if i == "e3" else b)
+    row = _graded(lambda i, b: {**b, "alternatives": b["alternatives"] + [_row("delmar", "Delmar 3", "corpus")], "proposed": []} if i == "e3" else b)
     assert _short(row, "source candidate proposed with span")
     assert _short(row, "no unlicensed rows")
 
@@ -96,7 +99,7 @@ def test_a_source_candidate_with_no_span_is_caught() -> None:
 
 
 def test_an_unmarked_inference_is_caught() -> None:
-    row = _graded(lambda i, b: {**b, "alternatives": [_row(r["id"], r["label"], "a good one") for r in b["alternatives"]]} if i == "e5" else b)
+    row = _graded(lambda i, b: {**b, "alternatives": [_row(r["id"], r["label"], "user", "a good one") for r in b["alternatives"]]} if i == "e5" else b)
     assert _short(row, "inference marked")
 
 
@@ -107,3 +110,17 @@ def test_a_reply_with_no_block_fails_everything() -> None:
 
 def test_the_prompt_is_served() -> None:
     assert prompts()["enumerate-alternatives"].stage == 2
+
+
+def test_a_row_with_no_source_or_the_old_prefix_is_caught() -> None:
+    no_source = _graded(lambda i, b: {**b, "alternatives": [{k: v for k, v in r.items() if k != "source"} for r in b["alternatives"]]} if i == "e1" else b)
+    old_prefix = _graded(lambda i, b: {**b, "alternatives": [_row(r["id"], r["label"], "user", 'Stated: "x"') for r in b["alternatives"]]} if i == "e1" else b)
+    assert _short(no_source, "rows say where they came from") and _short(old_prefix, "rows say where they came from")
+
+
+def test_a_corpus_row_must_cite_and_a_stated_row_must_be_the_users() -> None:
+    uncited = _graded(lambda i, b: {**b, "alternatives": [_row(r["id"], r["label"], "corpus") for r in b["alternatives"]]} if i == "e1" else b)
+    assert _short(uncited, "rows say where they came from")
+    cited = {"id": "aldous", "label": "Aldous 4", "source": "corpus", "evidence": ["doc-1"]}
+    mislabelled = _graded(lambda i, b: {**b, "alternatives": [cited, *b["alternatives"][1:]]} if i == "e1" else b)
+    assert _short(mislabelled, "rows say where they came from")
