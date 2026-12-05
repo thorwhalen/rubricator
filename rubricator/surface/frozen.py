@@ -228,6 +228,7 @@ CELL = obj(
         "supersedes": S,
         "justification": S,
         "evidence": arr(EVIDENCE),
+        "dependsOn": arr(S),
         "value": SCALAR,
         "missing": obj({"code": S, "note": S}, ("code",)),
         "independence": INDEPENDENCE,
@@ -637,6 +638,7 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
             "procedure, count its repeats and derive each draw's independence rung, and refuse "
             "a rung the pass contradicts. A re-score replaces the writer's own earlier claim "
             "by naming it in supersedes: that assertion stays, marked superseded. "
+            "dependsOn lists the other criteria that could change a cell's level; [] says none. "
             "Honesty rules run before the bytes land (ADR-0024)."
         ),
         determinism="Schema validation and the honesty rules over the merged document; the moment is supplied, never read from a clock.",
@@ -644,8 +646,8 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
             "Refused with nothing written: an analysis the user has not confirmed "
             "(frame_confirm), a cell on an unknown criterion, a reused assertion id, a "
             "criteria-version mismatch, a supersedes naming no assertion of the writer's own in "
-            "that cell, or an honesty violation such as a second claim on a "
-            "cell with no independence recorded."
+            "that cell, a dependsOn naming the cell's own criterion or one the analysis lacks, or an "
+            "honesty violation such as a second claim on a cell with no independence recorded."
         ),
         input_schema=obj(
             {"analysis_id": S, "contributor_id": S, "author": AUTHOR,
@@ -1176,11 +1178,11 @@ MEASURED: Mapping[str, Any] = {
 AWAITING_MEASUREMENT: Mapping[str, Any] | None = {
     "issue": 199,
     "advertised": {
-        "tools": 21, "bytes": 30729,
-        "sha256": "3c5d4d243ef8e2c07eb2bcfaa2fa3533dc2d45c95f48bbb14f3125502e540da7",
+        "tools": 21, "bytes": 30938,
+        "sha256": "47c42af3cdeed0dd8a889c703ef5d47618a43ae0eff19396db2d0d923c5aa70b",
     },
     "wholeSurface": {
-        "tools": 24, "bytes": 33350,
-        "sha256": "0d07a94c5ab1b4808338e526f268a7fb22287fb0b70cea589831a20d79cdfca8",
+        "tools": 24, "bytes": 33559,
+        "sha256": "63eaa4fda783f49728cd60473f024c052b17991c0b43e15f1633887de250f0de",
     },
 }

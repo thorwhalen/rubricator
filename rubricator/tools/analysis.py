@@ -1045,6 +1045,7 @@ def measures_write(
             independence=independence,
             perturbation=perturbation,
             criteria_version=criteria_version,
+            depends_on=cell.get("dependsOn"),
         )
         if cell_facts is not None:
             assertion["procedureId"] = resolved_procedure_id(facts, signer, contribution)
@@ -1704,6 +1705,30 @@ def _cell_problems(
         if problem:
             out.append(problem)
     out += [f"{where}: {p}" for p in profile_problems(cell.get("evidence") or [])]
+    out += _depends_on_problems(cell, criteria, where)
+    return out
+
+
+def _depends_on_problems(cell: Mapping[str, Any], criteria: Mapping[str, Any], where: str) -> list[str]:
+    """``dependsOn`` names criteria of this analysis, never the cell's own, each once (#170).
+
+    The contract says each id names a criterion of the same analysis and never the cell's own; the
+    schema cannot, because the answer is data in the frame. An empty list is the honest "asked, none".
+    A tombstoned criterion is still a criterion of the analysis, so naming one is allowed.
+    """
+    given = cell.get("dependsOn")
+    if given is None:
+        return []
+    own = cell["criterionId"]
+    unknown = sorted({c for c in given if c not in criteria})
+    out = []
+    if own in given:
+        out.append(f'{where}: dependsOn names the cell\'s own criterion "{own}", which a cell cannot depend on')
+    if unknown:
+        out.append(f"{where}: dependsOn names criteria this analysis does not have: {', '.join(unknown)}")
+    repeated = sorted({c for c in given if given.count(c) > 1})
+    if repeated:
+        out.append(f"{where}: dependsOn names {', '.join(repeated)} more than once")
     return out
 
 

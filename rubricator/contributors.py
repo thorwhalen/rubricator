@@ -155,6 +155,7 @@ def sign(
     independence: str | None = None,
     perturbation: Mapping[str, Any] | None = None,
     criteria_version: str | None = None,
+    depends_on: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build one assertion, signed by ``author``.
 
@@ -182,6 +183,10 @@ def sign(
 
     ``criteria_version`` is the criteria-set version the assertion was scored
     against (ADR-0016); the tool layer stamps it from the frame, never the model.
+
+    ``depends_on`` is the other criteria whose assessment could change this cell's level (comparanda
+    schema v3, #170): ``None`` leaves the key out (not asked), ``[]`` records "asked, none". The ids
+    are checked against the analysis by the tool layer, which knows the criteria.
 
     >>> sign({'id': 'bot'}, at='t', assertion_id='s1', value=3, independence='in-session')
     Traceback (most recent call last):
@@ -219,6 +224,9 @@ def sign(
         assertion["perturbation"] = dict(perturbation)
     if criteria_version is not None:
         assertion["criteriaVersion"] = criteria_version
+    if depends_on is not None:
+        # Present and empty means "asked, none"; absent means the question was not asked.
+        assertion["dependsOn"] = list(depends_on)
     return assertion
 
 
