@@ -126,3 +126,16 @@ The published contract has no slot for `confidence`, although ADR-0006 prescribe
 Our half waits on theirs, as the protocol requires: once the field ships in the contract, the cell in the frozen surface gains it (an ADR-0026 amendment), `measures_write` persists it, a test asserts a written confidence survives a round trip, and `score-cell` stops carrying `confidence` beside the cell. Until then, no completeness report should be read as if confidence were in it.
 
 Refs #126, #258.
+
+### 2026-12-05 — requests 23 and 24: page and fragment selectors, and the agent-produced marker on a rendition
+
+- **Deciders:** Thor Whalen ("For the decisions: use recommended", owner, 2026-12-04; requests only, no schema is built here)
+
+| # | Request | Blocking |
+|---|---|---|
+| 23 | A page selector carrying a 0-based `index` and a `label`, and `FragmentSelector{value, conformsTo}`, in the stored selector set (ADR-0014's profile has both; `PageRegionSelector` has no label and nothing stores a fragment) | no — additive and optional |
+| 24 | `Rendition.agentProduced`: optional, `{reasons: string[]}`, the agent-produced marker ADR-0015 asks for on a source record | no — additive and optional |
+
+Filed in `comparanda: docs/cross-repo-coordination.md` § 7.3, mirrored by `comparanda` issues 403 (key `request-page-selector-and-fragment`) and 404 (key `request-rendition-agent-produced`), from #173 and #200. Until the contract has them, `to_stored` refuses both selectors naming #173 rather than store them lossily, and `corpus_add` keeps the marker beside the rendition (a file whose presence is the fact). Only the marker is asked for on a rendition: whether normalisation cleaned the text and the chunk spans are retrieval plumbing, and spans in the document would bloat every export. Our half waits on theirs, as the protocol requires; nothing in this repository changes until a schema version carries the fields.
+
+Refs #173, #200.
