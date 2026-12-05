@@ -38,7 +38,10 @@ from typing import Any, Iterable, Mapping
 __all__ = [
     "REJECT_REASONS",
     "REJECT_REASON_CODES",
+    "REJECT_CODES_SCHEMA_VERSION",
     "rejection_record",
+    "reject_code_of",
+    "migrate_rejection",
     "PROVENANCE",
     "children",
     "leaves",
@@ -54,15 +57,18 @@ REJECT_REASONS: tuple[str, ...] = (
     "user-rejected",
 )
 
-#: How each ADR-0016 reject code is stored in comparanda's ``rejectedCriteria`` (#259, ADR-0016).
-#: The pinned schema's ``reasonCode`` is a different closed set, so until it carries the five codes
-#: (comparanda request 19) every one is stored as ``other``, except a merge, which has its own
-#: code and ``mergedIntoId``. The ADR code is prefixed on ``reason`` (``means-objective: ...``), so
-#: rejects stay countable by it and migrate mechanically when the schema learns them.
+#: How each ADR-0016 reject code is stored in comparanda's ``rejectedCriteria`` (#311, ADR-0016).
+#: Schema v2 carries the codes in ``reasonCode``; the one spelling that differs is ``merged-into``,
+#: which the schema calls ``merged`` (and which takes ``mergedIntoId``).
 REJECT_REASON_CODES: dict[str, str] = {
-    "merged-into": "merged", "means-objective": "other", "not-controllable": "other",
-    "no-discrimination-expected": "other", "user-rejected": "other",
+    "merged-into": "merged", "means-objective": "means-objective", "not-controllable": "not-controllable",
+    "no-discrimination-expected": "no-discrimination-expected", "user-rejected": "user-rejected",
 }
+
+#: The lowest comparanda schema version whose ``reasonCode`` carries these codes (v1 has only ``merged``).
+REJECT_CODES_SCHEMA_VERSION: int = 2
+
+_REVERSE_CODES: dict[str, str] = {v: k for k, v in REJECT_REASON_CODES.items()}
 
 #: Who a proposed criterion came from. ADR-0006's source-type rule, one level up.
 PROVENANCE: tuple[str, ...] = ("user-stated", "agent-proposed")
@@ -294,18 +300,16 @@ def rejection_record(
     label: str, code: str, reason: str, *, merged_into: str | None = None,
     proposed_by: str | None = None, at: str | None = None,
 ) -> dict[str, Any]:
-    """One ``rejectedCriteria`` entry, in the pinned schema's shape, for an ADR-0016 reject code.
+    """One ``rejectedCriteria`` entry (schema v2) for an ADR-0016 reject code.
 
-    >>> rejection_record("Brand", "means-objective", "serves reliability")["reason"]
-    'means-objective: serves reliability'
+    >>> rejection_record("Brand", "means-objective", "serves reliability")["reasonCode"]
+    'means-objective'
     >>> rejection_record("Noise", "merged-into", "same as Quiet", merged_into="quiet")["reasonCode"]
     'merged'
     """
     if code not in REJECT_REASON_CODES:
         raise ValueError(f'unknown reject code "{code}". Known: {", ".join(REJECT_REASONS)}.')
-    record: dict[str, Any] = {
-        "label": label, "reason": f"{code}: {reason}", "reasonCode": REJECT_REASON_CODES[code],
-    }
+    record: dict[str, Any] = {"label": label, "reason": reason, "reasonCode": REJECT_REASON_CODES[code]}
     if merged_into is not None:
         record["mergedIntoId"] = merged_into
     if proposed_by is not None:
@@ -313,3 +317,39 @@ def rejection_record(
     if at is not None:
         record["at"] = at
     return record
+
+
+def reject_code_of(entry: Mapping[str, Any]) -> str:
+    """The ADR-0016 code a stored ``rejectedCriteria`` entry carries, or ``"unspecified"``.
+
+    Reads the schema-v2 ``reasonCode``; an entry stored before v2 (``reasonCode: other`` with the
+    code prefixing ``reason``, #259) still answers, so old analyses count the same.
+
+    >>> reject_code_of({"reasonCode": "merged"})
+    'merged-into'
+    >>> reject_code_of({"reasonCode": "other", "reason": "user-rejected: no one cares"})
+    'user-rejected'
+    >>> reject_code_of({"reasonCode": "redundant"})
+    'unspecified'
+    """
+    code = entry.get("reasonCode")
+    if code in _REVERSE_CODES:
+        return _REVERSE_CODES[code]
+    head, sep, _ = str(entry.get("reason", "")).partition(": ")
+    return head if code == "other" and sep and head in REJECT_REASON_CODES else "unspecified"
+
+
+def migrate_rejection(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """``entry`` in the v2 shape: a pre-v2 entry (``other`` plus a code prefix on ``reason``) is rewritten.
+
+    Anything else is returned as a copy, untouched.
+
+    >>> migrate_rejection({"label": "A", "reasonCode": "other", "reason": "means-objective: serves B"})
+    {'label': 'A', 'reasonCode': 'means-objective', 'reason': 'serves B'}
+    """
+    out = dict(entry)
+    head, sep, rest = str(out.get("reason", "")).partition(": ")
+    if sep and head in REJECT_REASON_CODES and out.get("reasonCode") in ("other", REJECT_REASON_CODES[head]):
+        out["reasonCode"] = REJECT_REASON_CODES[head]
+        out["reason"] = rest
+    return out
