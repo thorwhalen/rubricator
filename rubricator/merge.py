@@ -88,34 +88,39 @@ def _own_record_wins(
     declared_by: dict[str, str],
     frame_authors: dict[str, Any],
     roster: Collection[str],
-) -> None:
-    """A contributor's own author record wins over the frame's record for the same id, with a warning (#197).
+) -> list[str]:
+    """A contributor's own author record wins over the frame's record for the same id (#197).
 
     The frame keeps its authority over who is in the analysis, not over what a person says about
     themselves: a person must be able to correct how they are named and typed, and a frame (a
     hand-editable file) must not be able to relabel them. Only the record for the contributor's own
-    id, and only when the file's own record passes :func:`_check_author`: anything else is left to
-    the checks that follow, which refuse it. Done before any file is read for its signatures, so the
-    outcome does not depend on the order contributions are given in.
+    id, only when the frame gives that id to no principal (a frame persona stays the frame's, and
+    stays signable only by its principal), and only when the file's own record passes
+    :func:`_check_author`: anything else is left to the checks that follow, which refuse it. Done
+    before any file is read for its signatures, so the outcome does not depend on the order
+    contributions are given in. Returns one message per record replaced.
     """
+    won: list[str] = []
     for contributor_id, contribution in contributions:
         for author in contribution.get("authors", []):
             if author.get("id") != contributor_id or contributor_id not in frame_authors:
                 continue
             if author == frame_authors[contributor_id]:
                 continue
+            if frame_authors[contributor_id].get("principalId") not in (None, contributor_id):
+                continue
             try:
                 _check_author(contributor_id, author, roster=roster)
             except MergeProblem:
                 continue
-            warnings.warn(
+            won.append(
                 f'the frame declares author "{contributor_id}" differently from contribution '
                 f'"{contributor_id}", which describes itself; the contribution\'s own record is used '
-                "(the frame's is ignored for this id).",
-                AuthorshipWarning, stacklevel=3,
+                "(the frame's is ignored for this id)."
             )
             authors[contributor_id] = frame_authors[contributor_id] = author
             declared_by[contributor_id] = f'contribution "{contributor_id}"'
+    return won
 
 
 def merge_contributions(
@@ -124,6 +129,7 @@ def merge_contributions(
     *,
     renditions: Iterable[Mapping[str, Any]] = (),
     contributors: Iterable[str] | None = None,
+    overrides: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build one analysis document from a frame and each contributor's file.
 
@@ -132,7 +138,9 @@ def merge_contributions(
     ``contributors`` is every contributor id whose identity a persona may not
     take; it defaults to the ids in ``contributions``, and a caller merging one
     file on trial passes the whole roster, so the trial refuses what the joint
-    merge would.
+    merge would. ``overrides`` collects the ids whose own record replaced the
+    frame's (#197); left ``None``, each is reported as an :class:`AuthorshipWarning`.
+    Two pairs with one contributor id are refused: which file is meant cannot be told.
 
     >>> frame = {'id': 'a1', 'schemaVersion': 1, 'subject': {'question': 'which?'},
     ...          'alternatives': [], 'criteria': [], 'authors': [], 'cells': []}
@@ -169,7 +177,18 @@ def merge_contributions(
         "procedures": list(merged.get("procedures", [])), "rounds": list(merged.get("rounds", [])),
     }
 
-    _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
+    duplicated = sorted({c for c, _ in contributions if [d for d, _ in contributions].count(c) > 1})
+    if duplicated:
+        raise MergeProblem(
+            f"contributor id(s) {', '.join(duplicated)} given more than once; one id names one file, "
+            "and which is meant cannot be told."
+        )
+    won = _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
+    if overrides is not None:
+        overrides.extend(won)
+    else:
+        for message in won:
+            warnings.warn(message, AuthorshipWarning, stacklevel=2)
 
     for contributor_id, contribution in contributions:
         own: dict[str, Any] = {}

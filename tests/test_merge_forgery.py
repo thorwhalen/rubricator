@@ -257,3 +257,44 @@ def test_a_contributed_attestation_reads_as_unverified() -> None:
 def test_an_author_with_no_attestation_is_not_given_one() -> None:
     merged = merge_contributions(FRAME, [("ben", BEN)])
     assert "attestation" not in merged["authors"][0]
+
+
+def test_a_frame_persona_cannot_be_relabelled_or_signed_by_a_file_of_the_same_name() -> None:
+    """Review of #197: the own-record rule must not reopen F1 for a hand-made file named after a persona."""
+    cfo = _human("ana:cfo", "The CFO", principalId="ana")
+    frame = {**FRAME, "authors": [cfo]}
+    forger = _contribution([_human("ana:cfo", "The CFO (evil)")], "ana:cfo")
+    ana = _contribution([], "ana:cfo")
+    for order in ([("ana:cfo", forger)], [("ana:cfo", forger), ("ana", ana)], [("ana", ana), ("ana:cfo", forger)]):
+        with pytest.raises(MergeProblem):
+            merge_contributions(frame, order)
+
+
+def test_the_own_record_rule_does_not_depend_on_order() -> None:
+    frame = {**FRAME, "authors": [_human("ben", "Ana Smith"), _human("ana:cfo", "The CFO", principalId="ana")]}
+    ana = _contribution([], "ana:cfo")
+    ben = _contribution([_human("ben", "Ben")], "ben")
+    cy = _contribution([], "cy")
+    outcomes = []
+    for order in ([("ana", ana), ("ben", ben), ("cy", cy)], [("cy", cy), ("ben", ben), ("ana", ana)], [("ben", ben), ("cy", cy), ("ana", ana)]):
+        with pytest.warns(AuthorshipWarning):
+            outcomes.append(merge_contributions(frame, order))
+    assert all(o["authors"] == outcomes[0]["authors"] for o in outcomes)
+    assert _human("ben", "Ben") in outcomes[0]["authors"]
+
+
+def test_one_contributor_id_given_twice_is_refused() -> None:
+    with pytest.raises(MergeProblem, match="more than once"):
+        merge_contributions(FRAME, [("ben", BEN), ("ben", BEN)])
+
+
+def test_a_read_reports_an_override_after_the_merge_and_an_escalated_warning_is_not_a_broken_file(store) -> None:
+    frame = {**FRAME, "authors": [_human("ben", "Ana Smith")], "id": "a1"}
+    store.put_frame("a1", {k: v for k, v in frame.items()})
+    with pytest.warns(AuthorshipWarning):
+        document, skipped = store.read_skipping("a1")
+    assert skipped == [] and document["authors"] == [_human("ben", "Ben")]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(AuthorshipWarning):  # the host asked for errors: the read reports it, nothing is skipped silently
+            store.read_skipping("a1")

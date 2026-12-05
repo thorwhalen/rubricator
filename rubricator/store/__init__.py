@@ -162,6 +162,20 @@ def check_id(value: str) -> str:
     return value
 
 
+def _warn_overrides(overrides: list[str]) -> None:
+    """Report, once per read, each id whose own record replaced the frame's (#197).
+
+    After the merge, never inside a trial: a warning escalated to an error by the host must not be
+    mistaken for an unmergeable file.
+    """
+    import warnings
+
+    from rubricator.merge import AuthorshipWarning
+
+    for message in overrides:
+        warnings.warn(message, AuthorshipWarning, stacklevel=3)
+
+
 def _usable_id(value: str) -> bool:
     """Whether :func:`check_id` accepts ``value``."""
     try:
@@ -174,8 +188,8 @@ def _usable_id(value: str) -> bool:
 #: Why a contributions file is not read (#197): its name is one no contributor could have.
 _STRAY_NAME = (
     "{files}: a contributor's id is 1 to 64 letters, digits, \"-\" or \"_\" (the store refuses "
-    "any other on write), so this file is not a contributor's and is not read; it would otherwise "
-    "take that id from whoever owns it. Rename it to the contributor's id, or remove it."
+    "any other on write), so a file with another name is not a contributor's and is not read; it "
+    "would otherwise take that id from whoever owns it. Rename it to the contributor's id, or remove it."
 )
 
 
@@ -686,11 +700,15 @@ class AnalysisStore:
         """
         from rubricator.merge import merge_contributions, stamp_version
 
-        return stamp_version(merge_contributions(
+        overrides: list[str] = []
+        document = stamp_version(merge_contributions(
             self.frame(analysis_id),
             self.contributions(analysis_id),
             renditions=self.renditions(analysis_id),
+            overrides=overrides,
         ))
+        _warn_overrides(overrides)
+        return document
 
     def read_skipping(self, analysis_id: str) -> tuple[dict[str, Any], list[dict[str, str]]]:
         """The analysis merged from every file that *can* be merged, and what was left out.
@@ -770,12 +788,14 @@ class AnalysisStore:
         ]
         renditions = [r for key, r in kept.items() if key not in clashing]
         skipped.sort(key=lambda s: s["file"])
+        overrides: list[str] = []
         merged = merge_contributions(
             frame, contributions, renditions=renditions,
-            contributors=self._contributor_ids(analysis_id),
+            contributors=self._contributor_ids(analysis_id), overrides=overrides,
         )
         from rubricator.merge import stamp_version
 
+        _warn_overrides(overrides)
         return stamp_version(merged), skipped
 
     def mergeable_contributions(
@@ -807,7 +827,7 @@ class AnalysisStore:
 
 
         def trial(contributor_id: str, document: dict[str, Any]) -> None:
-            merge_contributions(frame, [(contributor_id, document)], contributors=roster)
+            merge_contributions(frame, [(contributor_id, document)], contributors=roster, overrides=[])
             # The file's own fragments, not the whole merged document: what is
             # checked is what this file adds, so a frame problem is never blamed
             # on a contribution, and a read costs no full-document validation.
