@@ -27,7 +27,11 @@ from grading import arm_lines, tally  # noqa: E402
 
 FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
 METRICS = ("parses", "feeds alternatives_set", "keeps the stated", "no unlicensed rows",
-           "duplicates kept and flagged", "source candidate proposed with span", "inference marked")
+           "duplicates kept and flagged", "source candidate proposed with span", "inference marked",
+           "rows say where they came from")
+SOURCES = ("user", "corpus", "inference")
+#: The v1 spelling of the same fact, in the description; v2 keeps it in ``source`` (#304).
+OLD_PREFIX = re.compile(r"^\s*(stated|source|own inference):", re.I)
 
 
 def parse(output: str) -> dict[str, Any] | None:
@@ -78,7 +82,7 @@ def grade_one(scenario: Mapping[str, Any], output: str) -> dict[str, bool | None
         flagged = all(i is not None for i in ids) and any(isinstance(p, list) and set(ids) <= set(p) for p in pairs)
     sourced = want["sourced"]
     if want["inferred"] == "described":
-        inferred = bool(alts) and all(re.search(r"own inference", str(r.get("description", "")), re.I) for r in alts)
+        inferred = bool(alts) and all(r.get("source") == "inference" for r in alts)
     else:
         inferred = all(r.get("basis") in ("source", "inference") for r in proposed) and \
             all(r.get("basis") == "inference" or sourced for r in proposed)
@@ -94,7 +98,20 @@ def grade_one(scenario: Mapping[str, Any], output: str) -> dict[str, bool | None
             and _label_index(alts, sourced["label"]) is None
         ) if sourced else None,
         "inference marked": inferred,
+        "rows say where they came from": _rows_say_source(alts, want["stated"]),
     }
+
+
+def _rows_say_source(alts: list[Mapping[str, Any]], stated: list[str]) -> bool:
+    """Every row names its source; a corpus row cites evidence, a stated one is a user row, no prefix in the description."""
+    for r in alts:
+        if r.get("source") not in SOURCES or OLD_PREFIX.match(str(r.get("description", ""))):
+            return False
+        if r.get("source") == "corpus" and not r.get("evidence"):
+            return False
+        if r.get("source") != "corpus" and r.get("evidence"):
+            return False
+    return all(alts[i].get("source") == "user" for i in (_label_index(alts, p) for p in stated) if i is not None)
 
 
 def grade(scenarios, outputs) -> dict[str, tuple[int, int]]:

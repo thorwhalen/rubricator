@@ -16,3 +16,7 @@ Five invented questions: three named alternatives (e1), look-alike labels (e2), 
 - **Stored output is the blocks only.** The five replies were each a few lines of prose and the JSON block; the file keeps the blocks (copied from the replies) and drops the prose, which nothing grades.
 - **Not established:** one run, one model, no baseline arm (no prompt), five scenarios the prompt author wrote and graded. The subjects had no tools, so nothing here exercises `corpus_search` or the real hand-off to `alternatives_set`; the source in e3 was handed over in the message. Whether the prompt changes behaviour against a bare model is the changelog's hypothesis and is untested.
 - **The source slot is still missing.** An alternative has no field for where it came from, so the marks live in `description` (`Stated:` / `Source:` / `Own inference:`), and `alternatives_set` cannot yet flag an unsourced row itself (see its docstring, #55).
+
+## 2026-12-05 — v2 writes `source` and `evidence` (#304)
+
+`scripts/enumerate_alternatives_adherence.py` grades the new field (`rows say where they came from`: every row names its source, a corpus row cites evidence, a stated row is a user row, no `Stated:`/`Source:`/`Own inference:` prefix left in the description) and reads an inferred row off `source`. The v2 run with a model is not made yet: it is a paid call. The offline checks cover the grader and that the prompt's block is what `alternatives_set` takes.
