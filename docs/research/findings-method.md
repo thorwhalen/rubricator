@@ -203,10 +203,8 @@ one-way gate. The fix is small and architecturally real, and it is new ADR-0016.
 Working notes: [`sections/r2-rubrics-and-calibration.md`](./sections/r2-rubrics-and-calibration.md).
 
 **Finding — anchors help, less than the folklore claims.** The standard citation is Jonsson &
-Svingby's review, which concludes that reliable scoring "can be enhanced by the use of rubrics,
-especially if they are analytic, topic-specific, and complemented with exemplars and/or rater
-training" [13] *(UNVERIFIED — paywalled; the bibliographic record resolves but the wording could not
-be checked)*. A 2026 within-subjects experiment over 274 essays puts numbers on it: scoring approach
+Svingby's review [13], cited for the direction that rubrics can raise scoring reliability; its
+wording is paywalled, so nothing is quoted from it and no further claim rests on it. A 2026 within-subjects experiment over 274 essays puts numbers on it: scoring approach
 (holistic vs analytic) was **not** significant, while assessor experience and scale descriptor type
 both were; inter-rater ICC rose from 0.425–0.490 to 0.439–0.646 with analytic descriptors — an
 average gain of about +0.11 ICC across rater pairings, on overlapping intervals [14]. The lever the
@@ -586,8 +584,7 @@ carry `confidence: high`; and any document produced by an agent run and re-inges
 erode; a model that wants a clean citation will set the enum to `primary`.
 
 **A gap worth naming.** No benchmark I could locate measures *omission* of contradicting evidence in a
-decision-matrix setting *(UNVERIFIED — could not locate a source; treat as a gap, not a negative
-result)*. The adjacent fact-checking literature shows the shape of the problem: every surveyed dataset
+decision-matrix setting (searched and none found: a gap in what we located, not a negative result). The adjacent fact-checking literature shows the shape of the problem: every surveyed dataset
 fails at least one of the two requirements realistic evidence must meet, and models trained on such
 data rely on leaked evidence [91]. The recommendation is an adversarial probe at the release tier
 only — retrieve a second time with a query built *against* the asserted direction and ask the judge
@@ -1219,9 +1216,9 @@ What the research did not settle, and what would settle it. Ordered by value.
 8. [Rethinking Rubric Generation for Improving LLM Judge and Reward Modeling for Open-Ended Tasks — Shen, Qiu, Whitehouse et al. (2026)](https://arxiv.org/abs/2602.05125)
 9. [The Effects of Splitting Attributes on Weights in Multiattribute Utility Measurement — Weber, Eisenführ & von Winterfeldt (1988), Management Science 34(4):431–445](https://doi.org/10.1287/mnsc.34.4.431)
 10. [Multiple Criteria Decision Analysis for Health Care Decision Making — Emerging Good Practices: Report 2 of the ISPOR MCDA Task Force — Marsh, IJzerman, Thokala, Baltussen et al. (2016), Value in Health 19(2):125–137](https://doi.org/10.1016/j.jval.2015.12.016) — *full text not retrievable; quoted material obtained via search snippets*
-11. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — *paywalled; quoted wording unverified*
+11. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — *paywalled; paraphrased, not quoted*
 12. [Smart Choices: A Practical Guide to Making Better Decisions — Hammond, Keeney & Raiffa (1999), Harvard Business School Press](https://openlibrary.org/isbn/9780875848570) — the source of the PrOACT frame
-13. [The use of scoring rubrics: Reliability, validity and educational consequences — Jonsson & Svingby (2007), Educational Research Review 2(2):130–144](https://doi.org/10.1016/j.edurev.2007.05.002) — *record confirmed via Crossref; publisher returns HTTP 403 and elides the abstract, so quoted wording is **UNVERIFIED***
+13. [The use of scoring rubrics: Reliability, validity and educational consequences — Jonsson & Svingby (2007), Educational Research Review 2(2):130–144](https://doi.org/10.1016/j.edurev.2007.05.002) — *record confirmed via Crossref; publisher returns HTTP 403 and elides the abstract, so no wording is quoted*
 14. [Assessor experience, not rubric type, determines grading reliability in biosciences coursework — Chamberlain, Francis & Herrick (2026), Frontiers in Education](https://www.frontiersin.org/journals/education/articles/10.3389/feduc.2026.1729644/full)
 15. [New data on Behaviorally Anchored Rating Scales (BARS): Vanishing high inter-rater reliability — Wiesen (2025), APA Division 5 *Score*](https://www.apadivisions.org/division-5/publications/score/2025/10/data-scales-reliability)
 16. [Prometheus: Inducing Fine-grained Evaluation Capability in Language Models — Kim et al. (2023)](https://arxiv.org/abs/2310.08491)
