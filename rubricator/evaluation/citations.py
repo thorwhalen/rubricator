@@ -41,18 +41,16 @@ Nothing here calls a model: the checker and the probe are arguments.
 
 from __future__ import annotations
 
-import re
-from decimal import Decimal
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from rubricator.evaluation.discrimination import has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
-from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation
+from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims
 
 __all__ = [
     "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
     "citation_gate", "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only",
-    "numeric_claims", "tier2_metrics",
+    "tier2_metrics",
 ]
 
 #: How many counter-retrieved passages ``counter_evidence_missed@k`` examines by default.
@@ -62,8 +60,10 @@ DEFAULT_K = 5
 REGRESSION_TOLERANCE = 0.02
 
 _REPORT_ONLY_PREFIXES = ("counter_evidence_missed@",)
-#: The tier-1 metrics every run must measure; ``numeric_support_rate`` gates only where a fixture states a number.
+#: The tier-1 metrics every run must measure.
 _REQUIRED_TIER1 = ("citation_resolvability", "quote_verbatim_rate")
+#: A tier-1 metric that gates only where a fixture gives it something to measure (a justification stating a number).
+_OPTIONAL_TIER1 = ("numeric_support_rate",)
 
 
 def is_report_only(name: str) -> bool:
@@ -166,27 +166,15 @@ def _statements(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[str
         out.append((assertion["justification"], passages, assertion))
     return out
 
-_NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s?(%|percent\b|per cent\b)?", re.IGNORECASE)
-
-
-def numeric_claims(text: str) -> list[tuple[Decimal, bool]]:
-    """The numbers ``text`` states, as ``(value, is_percent)``: thousands separators and trailing zeros do not matter.
-
-    ``30 June 2029`` states 30 and 2029; ``4.0`` is 4; ``1,200`` is 1200; ``12%``, ``12 percent`` and
-    ``12 per cent`` are 12 as a percentage (not the bare 12). Regex only, no model.
-
-    >>> numeric_claims("grew 1,200 units, 4.0 stars and 12 percent")
-    [(Decimal('1200'), False), (Decimal('4'), False), (Decimal('12'), True)]
-    """
-    out = []
-    for whole, frac, percent in _NUMBER.findall(text):
-        value = Decimal(whole.replace(",", "") + frac)
-        out.append((Decimal(int(value)) if value == value.to_integral_value() else value.normalize(), bool(percent)))
-    return out
-
-
 def _numeric_support(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
-    """Share of the numbers the justifications state that occur in the cell's verified quotes."""
+    """Share of the numbers the justifications state that occur in the cell's verified quotes.
+
+    A design limit, stated: a number is supported when its value occurs anywhere in the cell's verified
+    quotes, not at the same place or the same number of times, so "30 days" is supported by a quote saying
+    "30 June". Numbers in names or ordinals are not claims (:func:`~rubricator.tools.citations.numeric_claims`),
+    and one the agent derives itself ("3 sources agree") is unsupported, which is what a 1.0 gate on
+    fixtures whose justifications state only quoted numbers asks for.
+    """
     claims = supported = 0
     for claim, passages, _ in _statements(fixture, produced):
         stated = numeric_claims(claim)
@@ -237,11 +225,11 @@ def _contradiction(checker: Checker):
 def _source_type_accuracy(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
     """Share of the refs naming a labelled source whose ``sourceType`` is that source's label.
 
-    The labels are ``fixture.meta["source_types"]`` (source name to type); a fixture without them, and
-    a ref whose target is no labelled source, are not measured. Every ref counts, the agent's own
+    The labels are ``fixture.meta["source_types"]`` (source name, or its extension-less stem as in a
+    ``target``, to type); a fixture without them, and a ref whose target is no labelled source, are not measured. Every ref counts, the agent's own
     inference included: calling a primary source an inference is exactly the error measured.
     """
-    labels = fixture.meta.get("source_types") or {}
+    labels = {_source_key(fixture, name) or name: label for name, label in (fixture.meta.get("source_types") or {}).items()}
     hits = total = 0
     for assertion in live_cells(produced, _SCORE).values():
         for ref in (assertion or {}).get("evidence") or ():
@@ -329,7 +317,7 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
             continue
         found = metrics.get(name) or {}
         if not found.get("n"):
-            if name in _REQUIRED_TIER1:  # the others are measured only where a fixture gives them something to measure
+            if name not in _OPTIONAL_TIER1:
                 failures.append(f"{name} was not measured")
         elif found["mean"] < 1.0:
             failures.append(f"{name} {found['mean']:.3f} is below 1.0")

@@ -186,12 +186,23 @@ def test_a_report_only_metric_cannot_gate_even_at_the_ci_tier() -> None:
 def test_numeric_claims_ignore_separators_and_trailing_zeros_and_keep_percent_apart() -> None:
     from decimal import Decimal
 
-    from rubricator.evaluation import numeric_claims
+    from rubricator.tools.citations import numeric_claims
 
     assert numeric_claims("1,200 units, 4.0 stars, 12 percent, 12%, 12 per cent") == [
         (Decimal(1200), False), (Decimal(4), False), (Decimal(12), True), (Decimal(12), True), (Decimal(12), True)]
     assert numeric_claims("version v2 of item3, 0.50 of 2.5") == [(Decimal("0.5"), False), (Decimal("2.5"), False)]
     assert numeric_claims("no numbers here") == []
+
+
+def test_numeric_claims_keep_the_sign_and_skip_numbers_that_are_part_of_a_name() -> None:
+    from decimal import Decimal
+
+    from rubricator.tools.citations import numeric_claims
+
+    assert numeric_claims("fell by -5 and rose 5") == [(Decimal(-5), False), (Decimal(5), False)]
+    assert numeric_claims("COVID-19, Q3, ISO-9001, v1.2.3, the 1st, 22nd and 3rd") == []
+    assert numeric_claims("1,2345 and 2,5") == [(Decimal(1), False), (Decimal(2345), False), (Decimal(2), False), (Decimal(5), False)]
+    assert numeric_claims("a quote of -5") != numeric_claims("a quote of 5")  # a negative claim is not supported by the positive one
 
 
 def test_numeric_support_is_the_share_of_stated_numbers_found_in_the_verified_quotes() -> None:
@@ -219,7 +230,13 @@ def test_a_run_whose_justifications_state_no_number_passes_the_gate_unmeasured()
     value, report = _value(fx, citation_suite(), "numeric_support_rate")
     assert value is None and report["metrics"]["numeric_support_rate"]["n"] == 0
     assert gate("citations", report) == []
-    assert citation_gate({"metrics": {"citation_resolvability": {"n": 1, "mean": 1.0}, "quote_verbatim_rate": {"n": 1, "mean": 1.0}}}) == []
+    ok = {"n": 1, "mean": 1.0}
+    assert citation_gate({"metrics": {"citation_resolvability": ok, "quote_verbatim_rate": ok}}) == []
+    # only numeric_support_rate may be unmeasured: any other tier-1 metric that measured nothing fails
+    unmeasured = {"n": 0, "mean": 0.0, "tier": "ci"}
+    base = {"citation_resolvability": ok, "quote_verbatim_rate": ok}
+    assert citation_gate({"metrics": {**base, "numeric_support_rate": unmeasured}}) == []
+    assert citation_gate({"metrics": {**base, "some_other_ci_metric": unmeasured}}) == ["some_other_ci_metric was not measured"]
 
 
 # --- source_type_accuracy (nightly, labelled provenance) --------------------------------------------------------
@@ -249,6 +266,11 @@ def test_the_labels_resolve_targets_as_tier_1_does() -> None:
     assert _value(fx, citation_suite(), "source_type_accuracy")[0] == 0.0  # the ref says primary, the label secondary
 
 
+def test_a_label_may_name_its_source_by_stem_as_a_target_does() -> None:
+    fx = _labelled(_fixture(_cell("a", [_ref(QUOTE_OK)])), {"doc": "primary"})
+    assert _value(fx, citation_suite(), "source_type_accuracy")[0] == 1.0
+
+
 def test_source_type_accuracy_is_in_the_nightly_regression_delta() -> None:
     m = lambda v: {"metrics": {"source_type_accuracy": {"n": 3, "mean": v}}}  # noqa: E731
     assert citation_regressions(m(0.5), m(0.9)) == ["source_type_accuracy fell from 0.900 to 0.500"]
@@ -259,6 +281,15 @@ def test_source_type_accuracy_is_in_the_nightly_regression_delta() -> None:
 
 MOVED_OLD = "The pilot ran for 6 weeks.\n\nBeta ships monthly."
 MOVED_NEW = "A new paragraph now stands above everything else.\n\n" + MOVED_OLD
+
+
+def test_moved_text_family_through_the_metric_table() -> None:
+    quote = "The pilot ran for 6 weeks."
+    fx = Fixture(**{**_fixture(_cell("a", [_ref(quote)], justification="The pilot ran 6 weeks")).__dict__,
+                    "sources": {"doc.txt": MOVED_NEW.encode()}})
+    suite = citation_suite()
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0  # text inserted above the span does not lose it
+    assert _value(fx, suite, "numeric_support_rate")[0] == 1.0
 
 
 def test_moved_text_family_the_quote_is_found_and_never_stale() -> None:
