@@ -61,7 +61,7 @@ SUITES: Mapping[str, SuiteSpec] = {
         ),
         SuiteSpec(
             "citations", CITATION_TIER1,
-            "Are the cited spans there (the deterministic ladder, tier 1, #89); gates on both being 1.0. "
+            "Are the cited spans there, and the numbers a justification states in them (the deterministic ladder, tier 1, #89); gates on each being 1.0. "
             "Tier-2 precision/recall and the report-only counter-evidence probe need a checker: citation_suite(checker=...).",
             gate=citation_gate,
         ),

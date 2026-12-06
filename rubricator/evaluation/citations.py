@@ -7,7 +7,10 @@ the deterministic ladder (:func:`~rubricator.tools.citations.check_citation`) ag
 source its ``target`` names, so the ladder's verdicts are the floor under everything else:
 
 - ``citation_resolvability`` -- share of cited spans whose target is a source of the fixture;
-- ``quote_verbatim_rate`` -- share whose quote is found verbatim (verdict ``exact`` or ``normalised``).
+- ``quote_verbatim_rate`` -- share whose quote is found verbatim (verdict ``exact`` or ``normalised``);
+- ``numeric_support_rate`` -- share of the numbers a justification states that appear in the quotes the
+  ladder found verbatim (no model: :func:`numeric_claims`). Gated at 1.0 where measured; a fixture
+  set whose justifications state no number does not measure it, and that is not a failure.
 
 **Tier 2, nightly, a checker.** A :class:`Checker` (a small NLI model in the nightly run, a stub in
 tests) says whether passages support or contradict a claim. These are a regression detector, never an
@@ -21,6 +24,11 @@ decomposing a justification into atomic claims is the checker's job, not this mo
 
 - ``citation_recall``, ``citation_precision``, ``contradiction_rate`` (statements with a cited passage
   the checker finds contradicting the claim).
+
+**Nightly, labelled provenance, no model.** ``source_type_accuracy`` is the share of cited spans whose
+``sourceType`` equals the label the fixture gives its source (``fixture.meta["source_types"]``, source name
+to ``primary``, ``secondary``...). It moves with the agent's reading of provenance, so it is a delta
+(:func:`citation_regressions`), not a level.
 
 **Report-only.** ``counter_evidence_missed@k`` retrieves a second time with a query built against the
 asserted direction (a :data:`CounterProbe`) and asks the checker whether any of the first ``k``
@@ -37,11 +45,12 @@ from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from rubricator.evaluation.discrimination import has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
-from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation
+from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims
 
 __all__ = [
-    "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "Checker", "CounterProbe", "citation_gate",
-    "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only", "tier2_metrics",
+    "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
+    "citation_gate", "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only",
+    "tier2_metrics",
 ]
 
 #: How many counter-retrieved passages ``counter_evidence_missed@k`` examines by default.
@@ -51,6 +60,10 @@ DEFAULT_K = 5
 REGRESSION_TOLERANCE = 0.02
 
 _REPORT_ONLY_PREFIXES = ("counter_evidence_missed@",)
+#: The tier-1 metrics every run must measure.
+_REQUIRED_TIER1 = ("citation_resolvability", "quote_verbatim_rate")
+#: A tier-1 metric that gates only where a fixture gives it something to measure (a justification stating a number).
+_OPTIONAL_TIER1 = ("numeric_support_rate",)
 
 
 def is_report_only(name: str) -> bool:
@@ -74,8 +87,8 @@ _SCORE = "score"
 _UNCHECKABLE = "agent-inference"
 
 
-def _source_text(fixture: Fixture, target: str | None) -> str | None:
-    """The fixture source a ref's ``target`` (``"rendition:name"``, optionally ``#fragment``) names.
+def _source_key(fixture: Fixture, target: str | None) -> str | None:
+    """The key of the fixture source a ref's ``target`` (``"rendition:name"``, optionally ``#fragment``) names.
 
     An exact key wins; otherwise a name matches a key by its extension-less stem **only when exactly
     one does**: two files sharing a stem make the target ambiguous, which is unresolvable, not a guess.
@@ -84,9 +97,15 @@ def _source_text(fixture: Fixture, target: str | None) -> str | None:
     if not name:
         return None
     if name in fixture.sources:
-        return fixture.sources[name].decode("utf-8", errors="replace")
+        return name
     stems = [k for k in fixture.sources if k.rsplit(".", 1)[0] == name]
-    return fixture.sources[stems[0]].decode("utf-8", errors="replace") if len(stems) == 1 else None
+    return stems[0] if len(stems) == 1 else None
+
+
+def _source_text(fixture: Fixture, target: str | None) -> str | None:
+    """The text of the fixture source a ref's ``target`` names (see :func:`_source_key`)."""
+    key = _source_key(fixture, target)
+    return None if key is None else fixture.sources[key].decode("utf-8", errors="replace")
 
 
 def _quote(ref: Mapping[str, Any]) -> str:
@@ -131,14 +150,6 @@ def _verbatim(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
     return _share(sum(_verdict(fixture, r) in VERDICTS_VERBATIM for r in refs), len(refs))
 
 
-CITATION_TIER1 = (
-    Metric("citation_resolvability", version=1, tier="ci", measure=_resolvability,
-           description="Share of cited text spans with a quote whose target is a source of the fixture. Gate: 1.0."),
-    Metric("quote_verbatim_rate", version=1, tier="ci", measure=_verbatim,
-           description="Share of cited text spans the deterministic ladder finds verbatim (exact or normalised). Gate: 1.0."),
-)
-
-
 def _statements(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[str, list[str], Mapping[str, Any]]]:
     """``(claim, verified passages, assertion)`` for **every** valued cell with a justification.
 
@@ -154,6 +165,33 @@ def _statements(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[str
                     if _checkable(r) and r.get("stance") != "contradicts" and _verdict(fixture, r) in VERDICTS_VERBATIM]
         out.append((assertion["justification"], passages, assertion))
     return out
+
+def _numeric_support(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
+    """Share of the numbers the justifications state that occur in the cell's verified quotes.
+
+    A design limit, stated: a number is supported when its value occurs anywhere in the cell's verified
+    quotes, not at the same place or the same number of times, so "30 days" is supported by a quote saying
+    "30 June". Numbers in names or ordinals are not claims (:func:`~rubricator.tools.citations.numeric_claims`),
+    and one the agent derives itself ("3 sources agree") is unsupported, which is what a 1.0 gate on
+    fixtures whose justifications state only quoted numbers asks for.
+    """
+    claims = supported = 0
+    for claim, passages, _ in _statements(fixture, produced):
+        stated = numeric_claims(claim)
+        shown = set(numeric_claims(" ".join(passages)))
+        claims += len(stated)
+        supported += sum(n in shown for n in stated)
+    return _share(supported, claims)
+
+
+CITATION_TIER1 = (
+    Metric("citation_resolvability", version=1, tier="ci", measure=_resolvability,
+           description="Share of cited text spans with a quote whose target is a source of the fixture. Gate: 1.0."),
+    Metric("quote_verbatim_rate", version=1, tier="ci", measure=_verbatim,
+           description="Share of cited text spans the deterministic ladder finds verbatim (exact or normalised). Gate: 1.0."),
+    Metric("numeric_support_rate", version=1, tier="ci", measure=_numeric_support,
+           description="Share of the numbers a justification states that appear in its verbatim-found quotes. Gate: 1.0 where measured."),
+)
 
 
 def _recall(checker: Checker):
@@ -182,6 +220,29 @@ def _contradiction(checker: Checker):
         statements = _statements(fixture, produced)
         return _share(sum(any(checker.contradicts(c, p) for p in ps) for c, ps, _ in statements), len(statements))
     return measure
+
+
+def _source_type_accuracy(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
+    """Share of the refs naming a labelled source whose ``sourceType`` is that source's label.
+
+    The labels are ``fixture.meta["source_types"]`` (source name, or its extension-less stem as in a
+    ``target``, to type); a fixture without them, and a ref whose target is no labelled source, are not measured. Every ref counts, the agent's own
+    inference included: calling a primary source an inference is exactly the error measured.
+    """
+    labels = {_source_key(fixture, name) or name: label for name, label in (fixture.meta.get("source_types") or {}).items()}
+    hits = total = 0
+    for assertion in live_cells(produced, _SCORE).values():
+        for ref in (assertion or {}).get("evidence") or ():
+            label = labels.get(_source_key(fixture, ref.get("target")) or "")
+            if label is not None:
+                total += 1
+                hits += ref.get("sourceType") == label
+    return _share(hits, total)
+
+
+SOURCE_TYPE_ACCURACY = Metric(
+    "source_type_accuracy", version=1, tier="nightly", measure=_source_type_accuracy,
+    description="Share of cited spans whose sourceType matches the fixture's label for the source. No regression vs the previous release.")
 
 
 def tier2_metrics(checker: Checker) -> tuple[Metric, ...]:
@@ -223,8 +284,8 @@ def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = D
 def citation_suite(
     *, checker: Checker | None = None, probe: CounterProbe | None = None, k: int = DEFAULT_K,
 ) -> tuple[Metric, ...]:
-    """The tier-1 floor always; the checker's tier-2 metrics when ``checker`` is given; the counter probe when both are."""
-    metrics = list(CITATION_TIER1)
+    """The tier-1 floor and ``source_type_accuracy`` always; the checker's tier-2 metrics when ``checker`` is given; the counter probe when both are."""
+    metrics = [*CITATION_TIER1, SOURCE_TYPE_ACCURACY]
     if checker is not None:
         metrics += tier2_metrics(checker)
         if probe is not None:
@@ -248,15 +309,16 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
     []
     """
     metrics = report.get("metrics") or {}
-    names = [m.name for m in CITATION_TIER1] + sorted(
-        n for n, m in metrics.items() if m.get("tier") == "ci" and n not in {x.name for x in CITATION_TIER1})
+    names = list(_REQUIRED_TIER1) + sorted(
+        n for n, m in metrics.items() if m.get("tier") == "ci" and n not in _REQUIRED_TIER1)
     failures = []
     for name in names:
         if is_report_only(name):
             continue
         found = metrics.get(name) or {}
         if not found.get("n"):
-            failures.append(f"{name} was not measured")
+            if name not in _OPTIONAL_TIER1:
+                failures.append(f"{name} was not measured")
         elif found["mean"] < 1.0:
             failures.append(f"{name} {found['mean']:.3f} is below 1.0")
     return failures
@@ -265,7 +327,7 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
 def citation_regressions(
     report: Mapping[str, Any], previous: Mapping[str, Any], *, tolerance: float = REGRESSION_TOLERANCE,
 ) -> list[str]:
-    """Tier-2 metrics that fell by more than ``tolerance`` since ``previous`` (higher is better, bar the contradiction rate).
+    """Nightly metrics that fell by more than ``tolerance`` since ``previous`` (higher is better, bar the contradiction rate).
 
     The nightly gate is "no regression vs the previous release": a delta, never an absolute bar,
     because the checker's own ceiling is about 80% macro-F1. Report-only metrics are skipped.
@@ -278,7 +340,7 @@ def citation_regressions(
     """
     lower_is_better = {"contradiction_rate"}
     failures = []
-    for name in ("citation_precision", "citation_recall", "contradiction_rate"):
+    for name in ("citation_precision", "citation_recall", "contradiction_rate", "source_type_accuracy"):
         now = ((report.get("metrics") or {}).get(name) or {})
         before = ((previous.get("metrics") or {}).get(name) or {})
         if not now.get("n") or not before.get("n"):

@@ -57,7 +57,8 @@ def test_a_folded_punctuation_quote_counts_as_verbatim() -> None:
 def test_the_citations_suite_gates_on_tier1_and_is_registered() -> None:
     bad = _fixture(_cell("a", [_ref(QUOTE_PARAPHRASE)]))
     _, report = _value(bad, citation_suite(), "quote_verbatim_rate")
-    assert gate("citations", report) == ["quote_verbatim_rate 0.000 is below 1.0"]
+    # a paraphrased quote is not verbatim, and so supports none of the numbers the cell states either
+    assert gate("citations", report) == ["quote_verbatim_rate 0.000 is below 1.0", "numeric_support_rate 0.000 is below 1.0"]
     good = _fixture(_cell("a", [_ref(QUOTE_OK)]))
     _, report = _value(good, citation_suite(), "quote_verbatim_rate")
     assert gate("citations", report) == []
@@ -177,3 +178,145 @@ def test_a_report_only_metric_cannot_gate_even_at_the_ci_tier() -> None:
     assert citation_gate(report) == []
     report["metrics"]["some_other_ci_metric"] = {"n": 2, "mean": 0.5, "tier": "ci"}
     assert citation_gate(report) == ["some_other_ci_metric 0.500 is below 1.0"]  # a real ci metric does gate
+
+
+# --- numeric_support_rate (tier 1, deterministic) ---------------------------------------------------------------
+
+
+def test_numeric_claims_ignore_separators_and_trailing_zeros_and_keep_percent_apart() -> None:
+    from decimal import Decimal
+
+    from rubricator.tools.citations import numeric_claims
+
+    assert numeric_claims("1,200 units, 4.0 stars, 12 percent, 12%, 12 per cent") == [
+        (Decimal(1200), False), (Decimal(4), False), (Decimal(12), True), (Decimal(12), True), (Decimal(12), True)]
+    assert numeric_claims("version v2 of item3, 0.50 of 2.5") == [(Decimal("0.5"), False), (Decimal("2.5"), False)]
+    assert numeric_claims("no numbers here") == []
+
+
+def test_numeric_claims_keep_the_sign_and_skip_numbers_that_are_part_of_a_name() -> None:
+    from decimal import Decimal
+
+    from rubricator.tools.citations import numeric_claims
+
+    assert numeric_claims("fell by -5 and rose 5") == [(Decimal(-5), False), (Decimal(5), False)]
+    assert numeric_claims("COVID-19, Q3, ISO-9001, v1.2.3, the 1st, 22nd and 3rd") == []
+    assert numeric_claims("1,2345 and 2,5") == [(Decimal(1), False), (Decimal(2345), False), (Decimal(2), False), (Decimal(5), False)]
+    assert numeric_claims("a quote of -5") != numeric_claims("a quote of 5")  # a negative claim is not supported by the positive one
+
+
+def test_numeric_support_is_the_share_of_stated_numbers_found_in_the_verified_quotes() -> None:
+    ok = _cell("a", [_ref(QUOTE_OK)], justification="Alpha is supported until 30 June 2029")           # 30, 2029: both quoted
+    off = _cell("b", [_ref(QUOTE_OK)], justification="Alpha is supported until 30 June 2031")          # 30 yes, 2031 no
+    value, report = _value(_fixture(ok, off), citation_suite(), "numeric_support_rate")
+    assert value == 3 / 4
+    assert report["metrics"]["numeric_support_rate"]["tier"] == "ci"
+    assert gate("citations", report) == ["numeric_support_rate 0.750 is below 1.0"]
+
+
+def test_a_number_only_a_rejected_quote_contains_is_not_supported() -> None:
+    fx = _fixture(_cell("a", [_ref("Alpha is supported until 30 June 2029 or later, 99 percent sure")],
+                        justification="Alpha is 99 percent sure"))
+    assert _value(fx, citation_suite(), "numeric_support_rate")[0] == 0.0  # the quote is not in the source: no span to read it from
+
+
+def test_a_percentage_is_not_the_bare_number() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)], justification="supported until 30% of June"))
+    assert _value(fx, citation_suite(), "numeric_support_rate")[0] == 0.0
+
+
+def test_a_run_whose_justifications_state_no_number_passes_the_gate_unmeasured() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)], justification="Alpha has vendor support"))
+    value, report = _value(fx, citation_suite(), "numeric_support_rate")
+    assert value is None and report["metrics"]["numeric_support_rate"]["n"] == 0
+    assert gate("citations", report) == []
+    ok = {"n": 1, "mean": 1.0}
+    assert citation_gate({"metrics": {"citation_resolvability": ok, "quote_verbatim_rate": ok}}) == []
+    # only numeric_support_rate may be unmeasured: any other tier-1 metric that measured nothing fails
+    unmeasured = {"n": 0, "mean": 0.0, "tier": "ci"}
+    base = {"citation_resolvability": ok, "quote_verbatim_rate": ok}
+    assert citation_gate({"metrics": {**base, "numeric_support_rate": unmeasured}}) == []
+    assert citation_gate({"metrics": {**base, "some_other_ci_metric": unmeasured}}) == ["some_other_ci_metric was not measured"]
+
+
+# --- source_type_accuracy (nightly, labelled provenance) --------------------------------------------------------
+
+
+def _labelled(fixture: Fixture, labels) -> Fixture:
+    return Fixture(**{**fixture.__dict__, "meta": {"source_types": labels}})
+
+
+def test_source_type_accuracy_compares_each_span_with_its_sources_label() -> None:
+    right, wrong = _ref(QUOTE_OK), {**_ref(QUOTE_OK), "sourceType": "secondary"}
+    fx = _labelled(_fixture(_cell("a", [right]), _cell("b", [wrong])), {"doc.txt": "primary"})
+    value, report = _value(fx, citation_suite(), "source_type_accuracy")
+    assert value == 0.5 and report["metrics"]["source_type_accuracy"]["tier"] == "nightly"
+    assert gate("citations", report) == []  # nightly: never a release gate
+
+
+def test_source_type_accuracy_is_unmeasured_without_labels_or_for_unlabelled_targets() -> None:
+    plain = _fixture(_cell("a", [_ref(QUOTE_OK)]))
+    assert _value(plain, citation_suite(), "source_type_accuracy")[0] is None
+    other = _labelled(_fixture(_cell("a", [_ref(QUOTE_OK, target="rendition:elsewhere")])), {"doc.txt": "primary"})
+    assert _value(other, citation_suite(), "source_type_accuracy")[0] is None
+
+
+def test_the_labels_resolve_targets_as_tier_1_does() -> None:
+    fx = _labelled(_fixture(_cell("a", [_ref(QUOTE_OK, target="rendition:doc#1-9")])), {"doc.txt": "secondary"})
+    assert _value(fx, citation_suite(), "source_type_accuracy")[0] == 0.0  # the ref says primary, the label secondary
+
+
+def test_a_label_may_name_its_source_by_stem_as_a_target_does() -> None:
+    fx = _labelled(_fixture(_cell("a", [_ref(QUOTE_OK)])), {"doc": "primary"})
+    assert _value(fx, citation_suite(), "source_type_accuracy")[0] == 1.0
+
+
+def test_source_type_accuracy_is_in_the_nightly_regression_delta() -> None:
+    m = lambda v: {"metrics": {"source_type_accuracy": {"n": 3, "mean": v}}}  # noqa: E731
+    assert citation_regressions(m(0.5), m(0.9)) == ["source_type_accuracy fell from 0.900 to 0.500"]
+
+
+# --- the three fixture families of ADR-0008 item 4: moved text, paraphrase, contradiction ----------------------------
+# Synthetic, public-domain-free text written for the test: the corpus (#87) has not landed.
+
+MOVED_OLD = "The pilot ran for 6 weeks.\n\nBeta ships monthly."
+MOVED_NEW = "A new paragraph now stands above everything else.\n\n" + MOVED_OLD
+
+
+def test_moved_text_family_through_the_metric_table() -> None:
+    quote = "The pilot ran for 6 weeks."
+    fx = Fixture(**{**_fixture(_cell("a", [_ref(quote)], justification="The pilot ran 6 weeks")).__dict__,
+                    "sources": {"doc.txt": MOVED_NEW.encode()}})
+    suite = citation_suite()
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0  # text inserted above the span does not lose it
+    assert _value(fx, suite, "numeric_support_rate")[0] == 1.0
+
+
+def test_moved_text_family_the_quote_is_found_and_never_stale() -> None:
+    from rubricator.tools.citations import check_citation
+
+    quote = "The pilot ran for 6 weeks."
+    assert check_citation(quote, MOVED_NEW).status == "exact"  # the ladder is position-free: inserting text above does not lose it
+    assert check_citation(quote, MOVED_NEW, source_changed=True).status == "moved"  # and when the source is known to have changed
+    assert check_citation("The pilot ran for 9 weeks.", MOVED_NEW).status == "stale"
+
+
+def test_paraphrase_family_the_ladder_rejects_it_and_the_checker_never_sees_it() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_PARAPHRASE)]))
+    suite = citation_suite(checker=StubChecker())
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 0.0  # not exact: the ladder does not accept a paraphrase as a quote
+    assert _value(fx, suite, "citation_recall")[0] == 0.0  # and so the checker, which reads verified quotes only, cannot support it
+
+
+def test_paraphrase_family_a_paraphrased_claim_over_a_verbatim_quote_is_the_checkers_job() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)], justification="supported until mid 2029, which Alpha's vendor states"))
+    suite = citation_suite(checker=StubChecker())
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0
+    assert _value(fx, suite, "citation_recall")[0] == 1.0  # the checker accepts the paraphrase; the ladder had no opinion on it
+
+
+def test_contradiction_family_a_verbatim_span_that_says_the_opposite_is_scored_contradicted() -> None:
+    fx = _fixture(_cell("a", [_ref("Gamma was retired")], justification="Alpha is supported until 30 June 2029"))
+    suite = citation_suite(checker=StubChecker())
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0  # the quote is genuinely there: tier 1 passes it
+    assert _value(fx, suite, "contradiction_rate")[0] == 1.0  # tier 2 is what flags that it says the opposite

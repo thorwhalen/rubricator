@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "normalise_for_match",
     "check_citation",
     "check_citations",
+    "numeric_claims",
 ]
 
 #: The one verdict vocabulary, ADR-0014's, matching the companion repository's
@@ -391,3 +393,32 @@ def check_citations(citations: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return report_citations(
         [(c.get("evidenceId"), c["quote"], c["source"]) for c in citations]
     ).as_dict()
+
+
+#: A number: an optional sign, thousands groups or plain digits, an optional fraction, an optional percent
+#: marker. Not one inside a word or a name (``COVID-19``, ``Q3``, ``v1.2.3``), nor an ordinal (``1st``).
+_NUMBER = re.compile(
+    r"(?<![\w.])(?<!\w[-\u2212])([-\u2212]?)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(\.\d+)?\s?(%|percent\b|per cent\b)?(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def numeric_claims(text: str) -> list[tuple[Decimal, bool]]:
+    """The numbers ``text`` states, as ``(value, is_percent)``: separators and trailing zeros do not matter.
+
+    ``30 June 2029`` states 30 and 2029; ``4.0`` is 4; ``1,200`` is 1200; ``-5`` is negative; ``12%``,
+    ``12 percent`` and ``12 per cent`` are 12 as a percentage (not the bare 12). A number inside a word
+    or name (``COVID-19``, ``Q3``), a version (``v1.2.3``) and an ordinal (``1st``) are not claims. No
+    scale words (``1.5 million``) and no unit conversion: regex only, no model.
+
+    >>> numeric_claims("grew 1,200 units, 4.0 stars and 12 percent")
+    [(Decimal('1200'), False), (Decimal('4'), False), (Decimal('12'), True)]
+    >>> numeric_claims("COVID-19 raised it by -5 points, the 1st time since Q3")
+    [(Decimal('-5'), False)]
+    """
+    out = []
+    for sign, whole, frac, percent in _NUMBER.findall(text):
+        value = Decimal(whole.replace(",", "") + frac)
+        value = Decimal(int(value)) if value == value.to_integral_value() else value.normalize()
+        out.append((-value if sign else value, bool(percent)))
+    return out
