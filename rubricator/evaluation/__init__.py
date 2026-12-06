@@ -7,7 +7,7 @@ from rubricator.evaluation.adherence import ADHERENCE_SUITE, DEFERRAL_ADHERENCE,
 from rubricator.evaluation.discrimination import DISCRIMINATION_SUITE, confidence_report, gate_failures
 from rubricator.evaluation.citations import (
     CITATION_TIER1, DEFAULT_K, REGRESSION_TOLERANCE, Checker, CounterProbe, citation_gate, citation_regressions, citation_suite,
-    counter_evidence_metric, is_report_only, tier2_metrics,
+    SOURCE_TYPE_ACCURACY, counter_evidence_metric, is_report_only, numeric_claims, tier2_metrics,
 )
 from rubricator.evaluation.counter_metrics import (
     ALWAYS_BLANK, ALWAYS_THREE, DEGENERATE_SUBJECTS, baseline_verdicts, counter_metric_failures, paradox_audit, run_arm,
@@ -33,7 +33,7 @@ from rubricator.evaluation.harness import (
 
 __all__ = [
     "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "is_report_only", "Checker", "CounterProbe", "citation_gate", "citation_regressions",
-    "citation_suite", "counter_evidence_metric", "tier2_metrics",
+    "citation_suite", "counter_evidence_metric", "tier2_metrics", "SOURCE_TYPE_ACCURACY", "numeric_claims",
     "ALWAYS_BLANK", "ALWAYS_THREE", "DEGENERATE_SUBJECTS", "baseline_verdicts", "counter_metric_failures",
     "paradox_audit", "run_arm", "swap_fixture",
     "WHOLE_RUN_SUITE", "ScriptedUser", "run_whole", "wholerun_subject",
