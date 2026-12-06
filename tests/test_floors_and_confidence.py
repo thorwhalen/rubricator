@@ -96,9 +96,9 @@ def test_confidence_cells_can_be_marked_missing() -> None:
     assert {o["measure"] for o in owed} == {"confidence"} and all(o["code"] == "not-assessed" for o in owed)
 
 
-def test_a_floor_on_a_criterion_with_no_direction_is_refused() -> None:
+def test_a_floor_on_a_target_preference_is_refused_naming_the_clause() -> None:
     store = _store()
-    with pytest.raises(ValueError, match="a floor needs a direction"):
+    with pytest.raises(ValueError, match="ADR-0019 clause 7"):
         criteria_set(store, analysis_id="a", criteria=[{"id": "c1", "label": "C1", "anchors": ANCHORS,
                                                         "preference": "target", "target": 3,
                                                         "acceptability": FLOOR}])
@@ -192,3 +192,10 @@ def test_a_confidence_scale_with_no_cells_can_be_changed(monkeypatch) -> None:
     assert {c["measurements"]["confidence"]["scale"] for c in frame["criteria"]} == {"confidence-1-5"}
     assert sorted(d["id"] for d in frame["scales"]) == ["confidence-1-5", "ordinal-1-5-anchored"]
     assert out["supersededCells"]["count"] == 0 and not any(r["material"] for r in out["revised"])
+
+
+def test_a_floor_on_a_criterion_with_no_direction_is_refused() -> None:
+    store = _store()
+    with pytest.raises(ValueError, match="a floor needs a direction"):
+        criteria_set(store, analysis_id="a", criteria=[{"id": "c1", "label": "C1", "anchors": ANCHORS,
+                                                        "preference": "none", "acceptability": FLOOR}])

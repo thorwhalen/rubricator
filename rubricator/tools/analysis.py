@@ -923,7 +923,13 @@ def _floor_problems(criterion_id: str, measurement: Mapping[str, Any], floor: Ma
     if not isinstance(floor, Mapping):
         return [f'criterion "{criterion_id}": acceptability is {{threshold, rationale}}, not {floor!r}.']
     out = []
-    if measurement.get("preference") not in ("increasing", "decreasing"):
+    if measurement.get("preference") == "target":
+        out.append(
+            f'criterion "{criterion_id}": a floor is refused on a target preference (ADR-0019 clause 7): '
+            "deviation from a target runs both ways, so there is no direction to be a floor along. "
+            "Use increasing or decreasing, or drop the floor."
+        )
+    elif measurement.get("preference") not in ("increasing", "decreasing"):
         out.append(
             f'criterion "{criterion_id}": a floor needs a direction to be on the wrong side of; '
             f'preference "{measurement.get("preference")}" has none. Use increasing or decreasing.'
