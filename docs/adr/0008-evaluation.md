@@ -213,3 +213,18 @@ The amendment above specifies what the suite measures and that the harness must 
 `rubricator.stats` vendors Kendall's tau-b and the bootstrap in pure Python; `scipy` moved from the `eval` extra (now removed) to the `test` extra, where a test cross-checks the coefficient against it, and a test asserts no module in the package imports it.
 
 Refs #86.
+
+### 2026-12-06 — the counter-metrics: the pair is the gate (#93)
+
+- **Deciders:** Thor Whalen (built as the amendment's check (a); shape decisions below are the implementer's, reversible)
+
+`rubricator.evaluation.counter_metrics` implements amendment (a). It is an *arm* over a subject rather than a `Metric`, because stability needs several runs of the subject and the position swap needs the fixture run twice, and a `Metric` sees one produced analysis. `run_arm` runs a subject `runs` times (seed = run index) over the fixtures, each also swapped AB/BA on every fixture, and `counter_metric_failures` is the gate. Every message names the counter-metric that fired:
+
+- `discrimination`, a Cohen's kappa against the expected analysis pooled over every cell of every fixture (nominal), below its floor. It fails **on its own**: gating it only when stability is high let an agent escape by adding noise to its constant (an adversarial review found "3 or 4 by seed" passing). High stability only changes the wording to stability-without-discrimination, the amendment's pair.
+- `blank_rate_where_evidence` (blanks among the cells where the expected analysis has a value) with high `evidence_availability`. Conditional, so an agent that answers most cells but blanks the ones with evidence is caught.
+- `position_consistency` below its floor. The swap is a seam (`swapper=`): `swap_fixture` reverses the expected analysis' alternatives, all a subject reading `fixture.expected` sees; a subject shown its alternatives from `meta` or the sources passes its own. Same-seed pairing means a subject whose random draws are consumed in listing order reads as position-biased, the safe side.
+- the protocol floor of 3 runs over 2 `family` labels (a label is not proof the corpora contrast).
+
+`paradox_audit` lists consecutive points where stability rose while discrimination fell. `ALWAYS_THREE` and `ALWAYS_BLANK` are the two degenerate baselines, and the tests assert both fail the gate and which counter-metric names each. Thresholds are keyword arguments whose defaults are guesses, to be settled on the real corpus (#87); the suite is tested on a small synthetic fixture set committed with the tests because #87 has not landed. **Not done here:** the arm is not a registered `rubricator eval` suite, because that verb replays each fixture's expected analysis and a replay passes by construction; the "the build fails" gate waits for a model-driven subject to run the arm against.
+
+Refs #93.
