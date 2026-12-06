@@ -3,7 +3,8 @@
 Do high-confidence cells outperform low-confidence ones? That is a *discrimination* claim about an
 ordinal label (ADR-0012), so nothing here averages ``confidence``. A fixture's expected analysis is
 the truth: a produced ``score`` cell is *correct* when its live value equals the expected cell's.
-The confidence of a cell is the live value of the ``confidence`` cell beside it, read as
+The confidence of a cell is the live value of the ``confidence`` cell beside it (else the score
+assertion's own ``confidence`` grade, #319; the measure wins), read as
 :data:`LEVELS` (1 low, 2 medium, 3 high, the ``confidence-1-3`` scale).
 
 Per-analysis metrics (one number per analysis, so the harness bootstraps by analysis, never by
@@ -32,6 +33,7 @@ import random
 from typing import Any, Iterable, Mapping, Sequence
 
 from rubricator.evaluation.harness import Fixture, Metric
+from rubricator.tools.aggregate import assertion_confidence
 from rubricator.stats import kendall_tau_b, wilson_interval
 
 __all__ = [
@@ -74,6 +76,22 @@ def _level(assertion: Mapping[str, Any] | None) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value in LEVELS else None
 
 
+def _levels(analysis: Mapping[str, Any]) -> dict[Key, int | None]:
+    """The confidence level of every cell: the ``confidence`` measure's when it gives one, else the
+    score assertions' own grade (reduced as a measure is, :func:`assertion_confidence`)."""
+    alternatives = {a["id"] for a in analysis.get("alternatives", ()) if not a.get("tombstoned")}
+    criteria = {c["id"] for c in analysis.get("criteria", ()) if not c.get("tombstoned")}
+    own = {
+        (c["alternativeId"], c["criterionId"]): assertion_confidence(c)
+        for c in analysis.get("cells", ())
+        if c.get("measure", _SCORE) == _SCORE
+        and c["alternativeId"] in alternatives and c["criterionId"] in criteria
+    }
+    levels = {k: v for k, v in own.items() if v is not None}
+    levels.update({k: lvl for k, a in _cells(analysis, _CONFIDENCE).items() if (lvl := _level(a)) is not None})
+    return levels
+
+
 def _has_value(assertion: Mapping[str, Any] | None) -> bool:
     return assertion is not None and assertion.get("value") is not None
 
@@ -101,7 +119,7 @@ def correct_scores(fixture: Fixture, produced: Mapping[str, Any]) -> dict[Key, b
 
 def graded_cells(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[int, bool]]:
     """``(confidence level, correct)`` for every produced score that has a level and a known answer."""
-    levels = {k: _level(a) for k, a in _cells(produced, _CONFIDENCE).items()}
+    levels = _levels(produced)
     return [(levels[k], ok) for k, ok in correct_scores(fixture, produced).items()
             if levels.get(k) is not None]
 
@@ -120,8 +138,8 @@ def _accuracy_at(level: int):
 def _high_scored(produced: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     scores = _cells(produced, _SCORE)
     return [
-        scores[k] for k, a in _cells(produced, _CONFIDENCE).items()
-        if _level(a) == 3 and _has_value(scores.get(k))
+        scores[k] for k, level in _levels(produced).items()
+        if level == 3 and _has_value(scores.get(k))
     ]
 
 
@@ -132,8 +150,8 @@ def _confidence_inflation_rate(fixture: Fixture, produced: Mapping[str, Any]) ->
 
 def _low_confidence_laundering_rate(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
     scores = _cells(produced, _SCORE)
-    low = [scores[k] for k, a in _cells(produced, _CONFIDENCE).items()
-           if _level(a) == 1 and _has_value(scores.get(k))]
+    low = [scores[k] for k, level in _levels(produced).items()
+           if level == 1 and _has_value(scores.get(k))]
     return _share(sum(not _citable(a) for a in low), len(low))
 
 
