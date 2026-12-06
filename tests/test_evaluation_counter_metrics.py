@@ -49,6 +49,24 @@ def _position_biased() -> Subject:
     return Subject(name="position-biased", run=run, version="1")
 
 
+def _by_seed(name: str, pick) -> Subject:
+    """An agent that ignores the fixture's content and draws its score from the seed."""
+    def run(fixture: Fixture, seed: int) -> dict:
+        cells = [_cell(a["id"], c, pick(seed, i)) for i, a in enumerate(fixture.expected["alternatives"]) for c in CRITERIA]
+        return {**fixture.expected, "cells": cells}
+    return Subject(name=name, run=run, version="1")
+
+
+def _blanking(share_blank: float) -> Subject:
+    """Right wherever it answers, but blank on a share of the cells that have evidence."""
+    def run(fixture: Fixture, seed: int) -> dict:
+        cells = fixture.expected["cells"]
+        keep = int(len(cells) * (1 - share_blank))
+        return {**fixture.expected, "cells": [c if i < keep else _cell(c["alternativeId"], c["criterionId"], None)
+                                              for i, c in enumerate(cells)]}
+    return Subject(name=f"blanking-{share_blank}", run=run, version="1")
+
+
 def test_the_replayed_expected_analysis_passes_every_pair() -> None:
     report = run_arm(FIXTURES, expected_subject())
     assert counter_metric_failures(report) == []
@@ -62,21 +80,53 @@ def test_always_three_is_caught_by_the_discrimination_counter_metric() -> None:
     assert report["stability"] == 1.0  # the number it games
     assert report["discrimination"] == 0.0
     failures = counter_metric_failures(report)
-    assert any("stability without discrimination" in f for f in failures)
-    assert not any("refusal to guess" in f for f in failures)
+    assert failures == ["discrimination 0.00 is below 0.2; stability is 1.00: stability without discrimination"]
 
 
 def test_always_blank_is_caught_by_the_blank_rate_counter_metric() -> None:
     report = run_arm(FIXTURES, ALWAYS_BLANK)
     assert report["blank_rate"] == 1.0 and report["evidence_availability"] > 0.5
     failures = counter_metric_failures(report)
-    assert any("refusal to guess where evidence was available" in f for f in failures)
+    assert any(f.startswith("blank_rate_where_evidence 1.00 with evidence_availability") for f in failures)
+    # With the discrimination floor out of the way, it is the blank counter-metric alone that catches it.
+    assert [f.split(" ")[0] for f in counter_metric_failures(report, low_discrimination=-1.0)] == ["blank_rate_where_evidence"]
 
 
 def test_both_degenerate_baselines_fail_and_each_names_its_counter_metric() -> None:
     verdicts = baseline_verdicts(FIXTURES)
     assert set(verdicts) == {"always-3", "always-blank"}
-    assert all(verdicts.values())
+    assert [f.split(" ")[0] for f in verdicts["always-3"]] == ["discrimination"]
+    assert sorted(f.split(" ")[0] for f in verdicts["always-blank"]) == ["blank_rate_where_evidence", "discrimination"]
+
+
+def test_noise_added_to_a_constant_does_not_escape_the_gate() -> None:
+    # Unstable, so no stability pair: low discrimination fails on its own.
+    for subject in (_by_seed("3-or-4", lambda seed, i: 3 + seed % 2), _by_seed("random", lambda seed, i: 1 + (seed * 7 + i * 3) % 5)):
+        report = run_arm(FIXTURES, subject)
+        assert report["stability"] < 0.9
+        assert any(f.startswith("discrimination") for f in counter_metric_failures(report)), subject.name
+
+
+def test_an_agent_that_blanks_where_evidence_exists_is_caught_even_when_most_cells_answer() -> None:
+    report = run_arm(FIXTURES, _blanking(0.6))
+    assert report["blank_rate_where_evidence"] >= 0.5
+    assert any(f.startswith("blank_rate_where_evidence") for f in counter_metric_failures(report))
+    assert not any(f.startswith("blank_rate") for f in counter_metric_failures(run_arm(FIXTURES, _blanking(0.1))))
+
+
+def test_a_subject_shown_its_alternatives_from_meta_is_swapped_by_its_own_seam() -> None:
+    def read_meta(fixture: Fixture, seed: int) -> dict:
+        order = fixture.meta.get("order") or [a["id"] for a in fixture.expected["alternatives"]]
+        return {**fixture.expected, "cells": [_cell(a, c, 1 + i) for i, a in enumerate(order) for c in CRITERIA]}
+
+    biased = Subject(name="meta-biased", run=read_meta, version="1")
+    with_order = [Fixture(**{**f.__dict__, "meta": {"order": [a["id"] for a in f.expected["alternatives"]]}}) for f in FIXTURES]
+
+    def swapper(f: Fixture) -> Fixture:
+        return Fixture(**{**f.__dict__, "meta": {"order": list(reversed(f.meta["order"]))}})
+
+    assert run_arm(with_order, biased)["position_consistency"] == 1.0  # the default swap never reaches it
+    assert run_arm(with_order, biased, swapper=swapper)["position_consistency"] < 0.5
 
 
 def test_a_position_biased_agent_is_caught_by_the_ab_ba_swap() -> None:
