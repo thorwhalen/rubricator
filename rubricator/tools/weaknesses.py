@@ -9,8 +9,11 @@ of cells (``alternativeId``, ``criterionId``, ``reason``) on the ``score`` measu
   a selector -- nothing a reader could go and check.
 - **staleCitations**: a ref whose recorded check is ``stale`` or ``unresolvable``.
 - **lowConfidence**: the cell's ``confidence`` measure, reduced, sits on the lowest
-  level of its scale. comparanda v1 stores confidence as a measure, not as a field,
-  so an analysis that records none has nothing here and the summary says so.
+  level of its scale; where a cell has no such measure, the score assertions' own
+  ``confidence`` grade is read instead (reduced like a measure: live, valued, current
+  definition, lower median, a split cell reads as nothing), so the separate measure wins
+  when both exist. The summary says which source was read, or that an analysis recording
+  neither has nothing here.
 
 **Dominance** is comparanda's necessary dominance over intervals: an observed value
 is ``[v, v]``, a contingent blank is the criterion's declared range, a structural
@@ -220,19 +223,32 @@ def _evidence_findings(order: Sequence[Key], cells: Mapping[tuple, Any]) -> dict
     return found
 
 
-def _low_confidence(order, cells, criteria, reduced, steps) -> tuple[list[dict[str, str]], bool]:
-    """Read only off a declared ``confidence`` measurement: the score scale is not a confidence scale."""
-    found, seen = [], False
+_SOURCE_PHRASE = {"measure": "confidence measure", "assertion": "assertions' own grades", "both": "confidence measure and the assertions' own grades"}
+
+
+def _low_confidence(order, cells, criteria, reduced, steps) -> tuple[list[dict[str, str]], str | None]:
+    """Cells at the bottom of their confidence, and which source was read (``None``: neither exists).
+
+    The declared ``confidence`` measure wins; the score scale is never a confidence scale. A cell
+    with no such measure falls back to its own assertions' ``confidence`` grade.
+    """
+    from rubricator.tools.aggregate import assertion_confidence
+
+    found, sources = [], set()
     for key in order:
         own = (criteria[key[1]].get("measurements") or {}).get(_CONFIDENCE)
-        if (*key, _CONFIDENCE) not in cells or not own:
-            continue
-        seen = True
-        row = reduced(key, _CONFIDENCE)
-        levels = steps(own)
-        if row and row["reduced"] is not None and levels and row["reduced"] == levels[0]:
-            found.append(_ref(key, f"confidence at the lowest level of its scale ({levels[0]})"))
-    return found, seen
+        if (*key, _CONFIDENCE) in cells and own:
+            sources.add("measure")
+            row = reduced(key, _CONFIDENCE)
+            levels = steps(own)
+            if row and row["reduced"] is not None and levels and row["reduced"] == levels[0]:
+                found.append(_ref(key, f"confidence at the lowest level of its scale ({levels[0]})"))
+        elif (rank := assertion_confidence(cells.get((*key, _SCORE)), defined_in=criteria[key[1]].get("definedInVersion"))) is not None:
+            sources.add("assertion")
+            if rank == 1:
+                found.append(_ref(key, "the assertion's own confidence is low"))
+    source = "both" if len(sources) == 2 else next(iter(sources), None)
+    return found, source
 
 
 # --- dominance and perturbation -----------------------------------------------------------
@@ -468,8 +484,10 @@ def _summary(*, scored, lists, top_k, front, dominated, basis, excluded, pivotal
         return f"{len(found)} {name}{shown}"
 
     parts = [f"{scored} scored cell(s)", *(count(n, f) for n, f in lists.items())]
-    if not confidence_seen:
-        parts.append("no confidence measure recorded, so lowConfidence cannot be read")
+    if confidence_seen is None:
+        parts.append("no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read")
+    else:
+        parts.append(f"lowConfidence read from the {_SOURCE_PHRASE[confidence_seen]}")
     if basis:
         parts.append(f"dominance over {len(basis)} criteria: {len(dominated)} dominated, "
                      f"{len(front)} on the front" + (f"; {len(excluded)} excluded (no direction "

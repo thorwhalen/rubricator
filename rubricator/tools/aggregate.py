@@ -219,6 +219,40 @@ def _reduce_cell(
     }
 
 
+#: The assertion's own ``confidence`` grades as ranks on the ``confidence-1-3`` scale (1 is the bottom).
+CONFIDENCE_RANKS = {"low": 1, "medium": 2, "high": 3}
+_CONFIDENCE_RANK_SCALE = {"level": "ordinal", "levels": [1, 2, 3]}
+
+
+def assertion_confidence(cell: Mapping[str, Any] | None, *, defined_in: str | None = None) -> int | None:
+    """The rank of a cell's own assertions' ``confidence`` grade, reduced as any measure is, or ``None``.
+
+    Only live, valued assertions that do not answer an older definition count, and the grades go
+    through :func:`_reduce_cell` (lower median, a polarised cell reduces to nothing), so this
+    source follows the same rules as a separate ``confidence`` measure.
+
+    >>> grades = lambda *g: {"alternativeId": "a", "criterionId": "c", "assertions": [
+    ...     {"value": 3, "confidence": x} for x in g]}
+    >>> assertion_confidence(grades("low")), assertion_confidence(grades("low", "medium", "high"))
+    (1, 2)
+    >>> assertion_confidence(grades("low", "high")) is None   # contested: no reduction
+    True
+    >>> assertion_confidence(grades()) is None and assertion_confidence(None) is None
+    True
+    """
+    if not cell:
+        return None
+    graded = [
+        {**a, "value": CONFIDENCE_RANKS[a["confidence"]]}
+        for a in live_assertions(cell)
+        if a.get("value") is not None and isinstance(a.get("confidence"), str) and a["confidence"] in CONFIDENCE_RANKS
+    ]
+    if not graded:
+        return None
+    return _reduce_cell({**cell, "assertions": graded}, _CONFIDENCE_RANK_SCALE, reduction="lower-median",
+                        allow_contested=False, gap=1, defined_in=defined_in)["reduced"]
+
+
 def cell_shape(
     values: Sequence[Any],
     levels: Sequence[Any] | None,

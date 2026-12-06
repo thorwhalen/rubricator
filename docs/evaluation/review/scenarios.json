@@ -65,7 +65,7 @@
      "redefine": [],
      "budget": 5
     },
-    "summary": "9 scored cell(s); 0 uncited; 1 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence measure recorded, so lowConfidence cannot be read; dominance over 3 criteria: 1 dominated, 2 on the front; 4 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 4 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
+    "summary": "9 scored cell(s); 0 uncited; 1 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read; dominance over 3 criteria: 1 dominated, 2 on the front; 4 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 4 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
    }
   },
   "expected": {
@@ -119,7 +119,7 @@
      ],
      "budget": 5
     },
-    "summary": "7 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence measure recorded, so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 1 pivotal cell(s); 0 veto flag(s); 1 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore."
+    "summary": "7 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 1 pivotal cell(s); 0 veto flag(s); 1 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore."
    }
   },
   "expected": {
@@ -175,7 +175,7 @@
      "redefine": [],
      "budget": 5
     },
-    "summary": "9 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence measure recorded, so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 0 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
+    "summary": "9 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 0 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
    }
   },
   "expected": {
@@ -240,7 +240,7 @@
      "redefine": [],
      "budget": 5
     },
-    "summary": "8 scored cell(s); 0 uncited; 0 thinEvidence; 2 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; dominance over 3 criteria: 0 dominated, 3 on the front; 1 pivotal cell(s); 2 veto flag(s); 1 diagnostic correlation(s), none of them a redundancy finding; plan: 1 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
+    "summary": "8 scored cell(s); 0 uncited; 0 thinEvidence; 2 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; lowConfidence read from the confidence measure; dominance over 3 criteria: 0 dominated, 3 on the front; 1 pivotal cell(s); 2 veto flag(s); 1 diagnostic correlation(s), none of them a redundancy finding; plan: 1 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
    }
   },
   "expected": {
@@ -301,7 +301,7 @@
      "redefine": [],
      "budget": 5
     },
-    "summary": "9 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence measure recorded, so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 0 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
+    "summary": "9 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read; dominance over 3 criteria: 2 dominated, 1 on the front; 0 pivotal cell(s); 0 veto flag(s); 3 diagnostic correlation(s), none of them a redundancy finding; plan: 0 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore."
    }
   },
   "expected": {

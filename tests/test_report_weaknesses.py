@@ -157,19 +157,57 @@ def test_evidence_findings() -> None:
     assert [(r["alternativeId"], r["reason"]) for r in out["staleCitations"]] == [("z", "a citation checked stale")]
 
 
+def _with_own_confidence(cell, grade):
+    cell["assertions"][0]["confidence"] = grade
+    return cell
+
+
+def test_low_confidence_falls_back_to_the_assertions_own_grade() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    _with_own_confidence(document["cells"][0], "low")
+    _with_own_confidence(document["cells"][1], "high")
+    out = _report(document)
+    assert [r["alternativeId"] for r in out["lowConfidence"]] == ["x"]
+    assert "lowConfidence read from the assertions' own grades" in out["summary"]
+    assert "no confidence recorded" not in out["summary"]
+
+
+def test_a_split_cell_and_an_older_definition_read_as_no_grade_like_a_measure() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    split = _with_own_confidence(document["cells"][0], "low")
+    split["assertions"].append({**split["assertions"][0], "id": "x2", "authorId": "bot2", "confidence": "high"})
+    old = _with_own_confidence(document["cells"][1], "low")
+    old["assertions"][0]["criteriaVersion"] = "1"
+    document["criteria"][0]["definedInVersion"] = "2"
+    out = _report(document)
+    assert out["lowConfidence"] == []
+
+
+def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    document["criteria"][0]["measurements"] = {"confidence": {"level": "ordinal", "levels": ["low", "medium", "high"]}}
+    _with_own_confidence(document["cells"][0], "low")  # the measure says high for x: the measure wins
+    _with_own_confidence(document["cells"][1], "high")  # y has no measure cell: its own grade is read
+    document["cells"] += [_cell("x", "c1", "high", measure="confidence")]
+    out = _report(document)
+    assert out["lowConfidence"] == []
+    assert "lowConfidence read from the confidence measure and the assertions' own grades" in out["summary"]
+
+
 def test_low_confidence_reads_the_confidence_measure() -> None:
     document = _document({("x", "c1"): 3, ("y", "c1"): 3})
     document["criteria"][0]["measurements"] = {"confidence": {"level": "ordinal", "levels": ["low", "medium", "high"]}}
     document["cells"] += [_cell("x", "c1", "low", measure="confidence"), _cell("y", "c1", "high", measure="confidence")]
     out = _report(document)
     assert [(r["alternativeId"], r["criterionId"]) for r in out["lowConfidence"]] == [("x", "c1")]
-    assert "no confidence measure recorded" not in out["summary"]
-    assert "no confidence measure recorded" in _report(_document(PIVOT))["summary"]
+    assert "no confidence recorded" not in out["summary"]
+    assert "lowConfidence read from the confidence measure" in out["summary"]
+    assert "no confidence recorded" in _report(_document(PIVOT))["summary"]
     # A confidence cell on a criterion that declares no confidence scale is not read off the score scale.
     undeclared = _document({("x", "c1"): 3})
     undeclared["cells"].append(_cell("x", "c1", 1, measure="confidence"))
     out = _report(undeclared)
-    assert out["lowConfidence"] == [] and "no confidence measure recorded" in out["summary"]
+    assert out["lowConfidence"] == [] and "no confidence recorded" in out["summary"]
 
 
 def test_veto_flags_mirror_comparanda_screen() -> None:

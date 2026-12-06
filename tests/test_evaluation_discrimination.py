@@ -111,3 +111,34 @@ def test_the_suite_refuses_a_mean_over_confidence() -> None:
                              measure=lambda f, p: 2.0)
     with pytest.raises(ValueError, match="ordinal"):
         run_suite([_fixture(TRUTH)], [mean_confidence])
+
+
+def _graded(alt, value, grade, *, evidence=None):
+    cell = _cell(alt, "c", "score", value, evidence=evidence)
+    cell["assertions"][0]["confidence"] = grade
+    return cell
+
+
+def test_the_assertions_own_confidence_is_read_when_there_is_no_measure_cell() -> None:
+    produced = _analysis(
+        _graded("a", 3, "high", evidence=SPAN), _graded("b", 3, "high", evidence=INFERENCE),
+        _graded("c", 1, "low", evidence=SPAN), _graded("d", 3, "low"),
+    )
+    assert _measure("accuracy_at_confidence_high", produced) == 1.0
+    assert _measure("accuracy_at_confidence_low", produced) == 0.5
+    assert _measure("confidence_inflation_rate", produced) == 0.5
+    assert _measure("low_confidence_laundering_rate", produced) == 0.5
+
+
+def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
+    produced = _analysis(_graded("a", 3, "low", evidence=SPAN), _cell("a", "c", "confidence", 3))
+    assert _measure("accuracy_at_confidence_high", produced) == 1.0
+    assert _measure("accuracy_at_confidence_low", produced) is None
+
+
+def test_both_readers_agree_on_a_cell_with_a_superseded_grade() -> None:
+    cell = _graded("a", 3, "low", evidence=SPAN)
+    cell["assertions"][0]["supersededBy"] = "next"
+    cell["assertions"].append({"version": 2, "value": 3, "confidence": "high", "evidence": SPAN})
+    assert _measure("accuracy_at_confidence_high", _analysis(cell)) == 1.0
+    assert _measure("accuracy_at_confidence_low", _analysis(cell)) is None
