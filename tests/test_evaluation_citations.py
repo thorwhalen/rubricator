@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from rubricator.evaluation import (
-    REPORT_ONLY, citation_gate, citation_regressions, citation_suite, expected_subject, run_suite, SUITES, gate,
+    citation_gate, is_report_only, citation_regressions, citation_suite, expected_subject, run_suite, SUITES, gate,
 )
 from rubricator.evaluation.harness import Fixture
 
@@ -28,13 +28,13 @@ def _fixture(*cells) -> Fixture:
 
 
 class StubChecker:
-    """Supports a claim when some passage contains 'supported until'; contradicts on 'retired'."""
+    """Supports a claim only when a passage shares its key phrase; contradicts a claim about Alpha on 'retired'."""
 
     def supports(self, claim, passages):
-        return any("supported until" in p for p in passages)
+        return "supported until" in claim and any("supported until" in p for p in passages)
 
     def contradicts(self, claim, passage):
-        return "retired" in passage
+        return "Alpha" in claim and "retired" in passage
 
 
 def _value(fixture, metrics, name):
@@ -88,18 +88,18 @@ def test_contradiction_rate_counts_statements_with_a_contradicting_cited_passage
 
 def test_counter_evidence_is_reported_and_never_gated() -> None:
     fx = _fixture(_cell("a", [_ref(QUOTE_OK)]))
-    probe = lambda claim, k: ["Gamma was retired", "Beta ships monthly"][:k]  # noqa: E731
+    probe = lambda fx_, claim, k: ["Gamma was retired", "Beta ships monthly"]  # noqa: E731
     suite = citation_suite(checker=StubChecker(), probe=probe, k=2)
     value, report = _value(fx, suite, "counter_evidence_missed@2")
     assert value == 1.0  # the contradicting passage was retrievable and uncited
     assert report["metrics"]["counter_evidence_missed@2"]["tier"] == "release"
     assert gate("citations", report) == []  # tier 1 is clean; the probe at 1.0 does not gate
-    assert citation_gate(report) == [] and "counter_evidence_missed@k" in REPORT_ONLY
+    assert citation_gate(report) == [] and is_report_only("counter_evidence_missed@2")
 
 
 def test_a_counter_passage_the_cell_already_cites_is_not_missed() -> None:
     fx = _fixture(_cell("a", [_ref(QUOTE_OK), _ref("Gamma was retired", stance="contradicts")]))
-    probe = lambda claim, k: ["Gamma was retired"]  # noqa: E731
+    probe = lambda fx_, claim, k: ["Gamma was retired in 2025."]  # noqa: E731  (a chunk containing the cited quote)
     value, _ = _value(fx, citation_suite(checker=StubChecker(), probe=probe, k=1), "counter_evidence_missed@1")
     assert value == 0.0
 
@@ -114,3 +114,66 @@ def test_the_nightly_gate_is_no_regression_against_the_previous_release() -> Non
     assert citation_regressions(m(0.70), m(0.90)) == ["citation_precision fell from 0.900 to 0.700"]
     assert citation_regressions(m(0.89), m(0.90)) == []
     assert citation_regressions(m(0.1), {"metrics": {}}) == []  # nothing to compare to
+
+
+def test_a_missing_or_empty_quote_fails_tier_1_instead_of_vanishing() -> None:
+    no_quote = {"id": "e", "target": "rendition:nowhere", "sourceType": "primary", "stance": "supports"}
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)]), _cell("b", [_ref("")]), _cell("c", [no_quote]))
+    _, report = _value(fx, citation_suite(), "citation_resolvability")
+    assert report["metrics"]["citation_resolvability"]["mean"] == 1 / 3
+    assert gate("citations", report) != []
+
+
+def test_inference_and_non_text_spans_are_not_tier_1_citations() -> None:
+    inference = {"id": "i", "sourceType": "agent-inference", "stance": "supports"}
+    page = {"id": "p", "target": "rendition:doc", "sourceType": "primary",
+            "selectors": [{"type": "PageRegionSelector", "page": 1, "rect": {"x": 0, "y": 0, "w": 1, "h": 1}}]}
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK), inference, page]))
+    assert _value(fx, citation_suite(), "quote_verbatim_rate")[0] == 1.0
+
+
+def test_a_fragment_target_resolves_and_an_ambiguous_stem_does_not() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK, target="rendition:doc#10-30")]))
+    assert _value(fx, citation_suite(), "citation_resolvability")[0] == 1.0
+    twin = Fixture(**{**fx.__dict__, "sources": {"doc.txt": SOURCE.encode(), "doc.md": b"other"}})
+    assert _value(twin, citation_suite(), "citation_resolvability")[0] == 0.0  # two files share the stem: refuse, do not guess
+    exact = _fixture(_cell("a", [_ref(QUOTE_OK, target="rendition:doc.md")]))
+    both = Fixture(**{**exact.__dict__, "sources": {"doc.txt": SOURCE.encode(), "doc.md": SOURCE.encode()}})
+    assert _value(both, citation_suite(), "citation_resolvability")[0] == 1.0  # an exact key still wins
+
+
+def test_the_checker_never_sees_a_quote_the_ladder_rejected() -> None:
+    fx = _fixture(_cell("a", [_ref("Alpha is supported until the heat death of the universe")]))
+    suite = citation_suite(checker=StubChecker())
+    recall, _ = _value(fx, suite, "citation_recall")
+    assert recall == 0.0  # made-up quote: tier 1 fails it and tier 2 cannot rescue it
+    assert _value(fx, citation_suite(), "quote_verbatim_rate")[0] == 0.0
+
+
+def test_an_uncited_valued_cell_is_a_statement_with_recall_zero() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)]), _cell("b", []))
+    suite = citation_suite(checker=StubChecker())
+    recall, report = _value(fx, suite, "citation_recall")
+    assert recall == 0.5
+    assert report["metrics"]["citation_precision"]["mean"] == 1.0  # b has no citations to be imprecise
+
+
+def test_the_probe_is_cut_to_k_and_sees_the_fixture() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)]))
+    seen = []
+
+    def probe(fixture, claim, k):
+        seen.append(fixture.id)
+        return ["Beta ships monthly", "Gamma was retired"]  # the contradiction is the second of two
+
+    value, _ = _value(fx, citation_suite(checker=StubChecker(), probe=probe, k=1), "counter_evidence_missed@1")
+    assert value == 0.0 and seen == ["f"]  # past k: not examined
+
+
+def test_a_report_only_metric_cannot_gate_even_at_the_ci_tier() -> None:
+    ok = {"n": 2, "mean": 1.0, "tier": "ci"}
+    report = {"metrics": {"citation_resolvability": ok, "quote_verbatim_rate": ok,
+                          "counter_evidence_missed@5": {"n": 2, "mean": 0.0, "tier": "ci"}}}
+    assert citation_gate(report) == []
+    report["metrics"]["some_other_ci_metric"] = {"n": 2, "mean": 0.5, "tier": "ci"}
+    assert citation_gate(report) == ["some_other_ci_metric 0.500 is below 1.0"]  # a real ci metric does gate

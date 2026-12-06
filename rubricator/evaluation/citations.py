@@ -24,9 +24,9 @@ decomposing a justification into atomic claims is the checker's job, not this mo
 
 **Report-only.** ``counter_evidence_missed@k`` retrieves a second time with a query built against the
 asserted direction (a :data:`CounterProbe`) and asks the checker whether any of the first ``k``
-passages contradicts the claim without being cited. It is the only probe that catches confident
+passages contradicts the claim without the cell citing it. It is the only probe that catches confident
 cherry-picking and the noisiest check in the suite, so it is reported and **never gated**
-(:data:`REPORT_ONLY`; :func:`citation_gate` ignores it by construction).
+(:func:`is_report_only`; :func:`citation_gate` ignores it by construction).
 
 Nothing here calls a model: the checker and the probe are arguments.
 """
@@ -40,12 +40,22 @@ from rubricator.evaluation.harness import Fixture, Metric
 from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation
 
 __all__ = [
-    "CITATION_TIER1", "REPORT_ONLY", "Checker", "CounterProbe", "citation_gate", "citation_regressions",
-    "citation_suite", "counter_evidence_metric", "tier2_metrics",
+    "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "Checker", "CounterProbe", "citation_gate",
+    "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only", "tier2_metrics",
 ]
 
-#: Metrics that are reported and never gate a release (ADR-0008 amendment (c)).
-REPORT_ONLY = frozenset({"counter_evidence_missed@k"})
+#: How many counter-retrieved passages ``counter_evidence_missed@k`` examines by default.
+DEFAULT_K = 5
+#: A tier-2 metric may move this much between releases before it is a regression. Small on purpose: the
+#: checker's published ceiling is about 80% macro-F1, so deltas, not levels, carry the signal.
+REGRESSION_TOLERANCE = 0.02
+
+_REPORT_ONLY_PREFIXES = ("counter_evidence_missed@",)
+
+
+def is_report_only(name: str) -> bool:
+    """Whether a metric is reported and never gated (ADR-0008 amendment (c)): the counter-evidence probe."""
+    return name.startswith(_REPORT_ONLY_PREFIXES)
 
 
 class Checker(Protocol):
@@ -56,84 +66,108 @@ class Checker(Protocol):
     def contradicts(self, claim: str, passage: str) -> bool: ...
 
 
-#: ``probe(claim, k)``: the first ``k`` passages retrieved with a query built against the claim's direction.
-CounterProbe = Callable[[str, int], Sequence[str]]
+#: ``probe(fixture, claim, k)``: at most ``k`` passages retrieved with a query built against the claim's direction.
+CounterProbe = Callable[[Fixture, str, int], Sequence[str]]
 
 _SCORE = "score"
+#: A reference with this source type cites nothing checkable (the agent's own inference).
+_UNCHECKABLE = "agent-inference"
 
 
 def _source_text(fixture: Fixture, target: str | None) -> str | None:
-    """The fixture source a ref's ``target`` (``"rendition:name"``) names, or ``None``."""
-    name = (target or "").split(":", 1)[-1]
-    for key, data in fixture.sources.items():
-        if key == name or key.rsplit(".", 1)[0] == name:
-            return data.decode("utf-8", errors="replace")
-    return None
+    """The fixture source a ref's ``target`` (``"rendition:name"``, optionally ``#fragment``) names.
+
+    An exact key wins; otherwise a name matches a key by its extension-less stem **only when exactly
+    one does**: two files sharing a stem make the target ambiguous, which is unresolvable, not a guess.
+    """
+    name = (target or "").split(":", 1)[-1].split("#", 1)[0]
+    if not name:
+        return None
+    if name in fixture.sources:
+        return fixture.sources[name].decode("utf-8", errors="replace")
+    stems = [k for k in fixture.sources if k.rsplit(".", 1)[0] == name]
+    return fixture.sources[stems[0]].decode("utf-8", errors="replace") if len(stems) == 1 else None
 
 
-def _quote(ref: Mapping[str, Any]) -> str | None:
+def _quote(ref: Mapping[str, Any]) -> str:
     for selector in ref.get("selectors") or ():
-        if selector.get("type") == "TextQuoteSelector" and selector.get("exact"):
-            return selector["exact"]
-    return None
+        if selector.get("type") == "TextQuoteSelector":
+            return selector.get("exact") or ""
+    return ""
+
+
+def _checkable(ref: Mapping[str, Any]) -> bool:
+    """A cited text span: not the agent's inference, and not a span of a non-text source (page region, time range)."""
+    selectors = ref.get("selectors") or ()
+    non_text = bool(selectors) and all(s.get("type") != "TextQuoteSelector" for s in selectors)
+    return ref.get("sourceType") != _UNCHECKABLE and not non_text
 
 
 def _refs(produced: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Every checkable evidence ref. A missing or empty quote is **kept**: it is a citation that fails, not one to skip."""
     return [r for a in live_cells(produced, _SCORE).values() if a for r in a.get("evidence") or ()
-            if _quote(r) is not None]
+            if _checkable(r)]
 
 
 def _share(hits: int, total: int) -> float | None:
     return hits / total if total else None
 
 
+def _verdict(fixture: Fixture, ref: Mapping[str, Any]) -> str:
+    """The ladder's verdict for a ref against its fixture source; ``unresolvable`` when either is missing."""
+    text = _source_text(fixture, ref.get("target"))
+    if text is None:
+        return "unresolvable"
+    return check_citation(_quote(ref), text).status
+
+
 def _resolvability(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
     refs = _refs(produced)
-    return _share(sum(_source_text(fixture, r.get("target")) is not None for r in refs), len(refs))
+    return _share(sum(_source_text(fixture, r.get("target")) is not None and bool(_quote(r)) for r in refs), len(refs))
 
 
 def _verbatim(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
     refs = _refs(produced)
-    ok = 0
-    for r in refs:
-        text = _source_text(fixture, r.get("target"))
-        ok += text is not None and check_citation(_quote(r) or "", text).status in VERDICTS_VERBATIM
-    return _share(ok, len(refs))
+    return _share(sum(_verdict(fixture, r) in VERDICTS_VERBATIM for r in refs), len(refs))
 
 
 CITATION_TIER1 = (
     Metric("citation_resolvability", version=1, tier="ci", measure=_resolvability,
-           description="Share of cited text spans whose target is a source of the fixture. Gate: 1.0."),
+           description="Share of cited text spans with a quote whose target is a source of the fixture. Gate: 1.0."),
     Metric("quote_verbatim_rate", version=1, tier="ci", measure=_verbatim,
            description="Share of cited text spans the deterministic ladder finds verbatim (exact or normalised). Gate: 1.0."),
 )
 
 
-def _statements(produced: Mapping[str, Any]) -> list[tuple[str, list[str], Mapping[str, Any]]]:
-    """``(claim, cited passages, assertion)`` for each valued cell that has a justification and a cited span."""
+def _statements(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[str, list[str], Mapping[str, Any]]]:
+    """``(claim, verified passages, assertion)`` for **every** valued cell with a justification.
+
+    The passages are the cited quotes the ladder found verbatim in their source and that are not
+    marked as contradicting: the checker never sees a quote the tier-1 check rejected, so a made-up
+    quote cannot support a claim. A cell with none has recall 0 and no citations to be precise.
+    """
     out = []
     for assertion in live_cells(produced, _SCORE).values():
         if not assertion or not has_value(assertion) or not assertion.get("justification"):
             continue
-        passages = [q for r in assertion.get("evidence") or () if r.get("stance") != "contradicts"
-                    if (q := _quote(r)) is not None]
-        if passages:
-            out.append((assertion["justification"], passages, assertion))
+        passages = [_quote(r) for r in assertion.get("evidence") or ()
+                    if _checkable(r) and r.get("stance") != "contradicts" and _verdict(fixture, r) in VERDICTS_VERBATIM]
+        out.append((assertion["justification"], passages, assertion))
     return out
 
 
 def _recall(checker: Checker):
     def measure(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
-        statements = _statements(produced)
-        return _share(sum(checker.supports(c, ps) for c, ps, _ in statements), len(statements))
+        statements = _statements(fixture, produced)
+        return _share(sum(bool(ps) and checker.supports(c, ps) for c, ps, _ in statements), len(statements))
     return measure
 
 
 def _precision(checker: Checker):
     def measure(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
         precise = total = 0
-        for claim, passages, _ in _statements(produced):
-            supported = checker.supports(claim, passages)
+        for claim, passages, _ in _statements(fixture, produced):
+            supported = checker.supports(claim, passages) if passages else False
             for i, passage in enumerate(passages):
                 rest = passages[:i] + passages[i + 1:]
                 irrelevant = (not checker.supports(claim, [passage])) and bool(rest) and checker.supports(claim, rest)
@@ -145,7 +179,7 @@ def _precision(checker: Checker):
 
 def _contradiction(checker: Checker):
     def measure(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
-        statements = _statements(produced)
+        statements = _statements(fixture, produced)
         return _share(sum(any(checker.contradicts(c, p) for p in ps) for c, ps, _ in statements), len(statements))
     return measure
 
@@ -162,25 +196,32 @@ def tier2_metrics(checker: Checker) -> tuple[Metric, ...]:
     )
 
 
-def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = 5) -> Metric:
-    """``counter_evidence_missed@k``: share of statements the probe's top ``k`` passages contradict, uncited.
+def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = DEFAULT_K) -> Metric:
+    """``counter_evidence_missed@k``: share of statements a counter-retrieved passage contradicts, uncited.
 
-    Report-only by construction (:data:`REPORT_ONLY`). The name carries ``k``.
+    The probe is given the fixture (it may search its sources), the claim and ``k``; only its first ``k``
+    passages count. A passage is *cited* when a cited quote of the cell is found in it (retrieved passages
+    are chunks, quotes are substrings), whatever the cited stance: a contradiction the cell already
+    discloses is not missed. Report-only by construction (:func:`is_report_only`). The name carries ``k``.
     """
     def measure(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
-        statements = _statements(produced)
+        statements = _statements(fixture, produced)
         missed = 0
         for claim, _, assertion in statements:
-            # Cited at all, whatever its stance: a contradiction the cell already discloses is not missed.
-            cited = {q for r in assertion.get("evidence") or () if (q := _quote(r)) is not None}
-            missed += any(p not in cited and checker.contradicts(claim, p) for p in probe(claim, k))
+            cited = [q for r in assertion.get("evidence") or () if (q := _quote(r))]
+            for passage in list(probe(fixture, claim, k))[:k]:
+                if any(check_citation(q, passage).status in VERDICTS_VERBATIM for q in cited):
+                    continue
+                if checker.contradicts(claim, passage):
+                    missed += 1
+                    break
         return _share(missed, len(statements))
     return Metric(f"counter_evidence_missed@{k}", version=1, tier="release", measure=measure,
                   description=f"Share of statements the top {k} counter-retrieved passages contradict while uncited. Report only, never gated.")
 
 
 def citation_suite(
-    *, checker: Checker | None = None, probe: CounterProbe | None = None, k: int = 5,
+    *, checker: Checker | None = None, probe: CounterProbe | None = None, k: int = DEFAULT_K,
 ) -> tuple[Metric, ...]:
     """The tier-1 floor always; the checker's tier-2 metrics when ``checker`` is given; the counter probe when both are."""
     metrics = list(CITATION_TIER1)
@@ -194,29 +235,35 @@ def citation_suite(
 def citation_gate(report: Mapping[str, Any]) -> list[str]:
     """Why ``report`` must not release; ``[]`` if it may. Reads tier 1 only.
 
-    Every tier-1 metric must be measured and 1.0. Tier-2 and report-only metrics are never read here:
-    the checker "never gates a release without a deterministic check underneath it", and
-    ``counter_evidence_missed@k`` is reported, never gated.
+    Both tier-1 metrics must be measured, and every metric the report carries at tier ``ci`` must be
+    1.0. Tier-2 (nightly) and release-tier metrics are never read, and a report-only metric
+    (:func:`is_report_only`) is exempt whatever tier it declares: the checker "never gates a release
+    without a deterministic check underneath it", and ``counter_evidence_missed@k`` is reported, never gated.
 
     >>> citation_gate({"metrics": {}})
     ['citation_resolvability was not measured', 'quote_verbatim_rate was not measured']
-    >>> ok = {"n": 2, "mean": 1.0}
+    >>> ok = {"n": 2, "mean": 1.0, "tier": "ci"}
     >>> citation_gate({"metrics": {"citation_resolvability": ok, "quote_verbatim_rate": ok,
-    ...                            "counter_evidence_missed@5": {"n": 2, "mean": 1.0}}})
+    ...                            "counter_evidence_missed@5": {"n": 2, "mean": 0.0, "tier": "ci"}}})
     []
     """
+    metrics = report.get("metrics") or {}
+    names = [m.name for m in CITATION_TIER1] + sorted(
+        n for n, m in metrics.items() if m.get("tier") == "ci" and n not in {x.name for x in CITATION_TIER1})
     failures = []
-    for metric in CITATION_TIER1:
-        found = (report.get("metrics") or {}).get(metric.name) or {}
+    for name in names:
+        if is_report_only(name):
+            continue
+        found = metrics.get(name) or {}
         if not found.get("n"):
-            failures.append(f"{metric.name} was not measured")
+            failures.append(f"{name} was not measured")
         elif found["mean"] < 1.0:
-            failures.append(f"{metric.name} {found['mean']:.3f} is below 1.0")
+            failures.append(f"{name} {found['mean']:.3f} is below 1.0")
     return failures
 
 
 def citation_regressions(
-    report: Mapping[str, Any], previous: Mapping[str, Any], *, tolerance: float = 0.02,
+    report: Mapping[str, Any], previous: Mapping[str, Any], *, tolerance: float = REGRESSION_TOLERANCE,
 ) -> list[str]:
     """Tier-2 metrics that fell by more than ``tolerance`` since ``previous`` (higher is better, bar the contradiction rate).
 

@@ -228,3 +228,14 @@ Refs #86.
 `paradox_audit` lists consecutive points where stability rose while discrimination fell. `ALWAYS_THREE` and `ALWAYS_BLANK` are the two degenerate baselines, and the tests assert both fail the gate and which counter-metric names each. Thresholds are keyword arguments whose defaults are guesses, to be settled on the real corpus (#87); the suite is tested on a small synthetic fixture set committed with the tests because #87 has not landed. **Not done here:** the arm is not a registered `rubricator eval` suite, because that verb replays each fixture's expected analysis and a replay passes by construction; the "the build fails" gate waits for a model-driven subject to run the arm against.
 
 Refs #93.
+
+### 2026-12-06 — the citation metric table: what is built, and what is not (#89)
+
+- **Deciders:** Thor Whalen (built as amendment (c); the shape decisions are the implementer's, reversible)
+
+`rubricator.evaluation.citations` builds the tiers of item 3. **Tier 1** (`citation_resolvability`, `quote_verbatim_rate`) runs the deterministic ladder against the fixture source each cited span's `target` names, counts every checkable reference (a missing or empty quote is a failure, not a skipped row; the agent's own inference and non-text selectors are not citations here), and is the registered `citations` suite, gated at 1.0. **Tier 2** (`citation_precision`, `citation_recall`, `contradiction_rate`) takes an injected `Checker` and reads only the quotes the ladder found verbatim, so a made-up quote cannot support a claim and the ladder sits beneath the checker; precision and recall are separate numbers (ALCE: a statement is supported when its cited passages together entail it; a citation is precise when its statement is supported and it is not irrelevant, meaning it alone does not support while the rest do), every valued cell with a justification is a statement, and a cell with no verified citation has recall 0. The nightly gate is `citation_regressions`, a delta against the previous release, never a level. `counter_evidence_missed@k` takes an injected probe (given the fixture, the claim and `k`) and is report-only: `citation_gate` ignores it whatever tier it declares. The statement is the cell, not an atomic claim.
+
+**Not built (the issue stays open for them):** `numeric_support_rate`, `unsupported_high_confidence_rate` (its content is `confidence_inflation_rate` in the discrimination suite), `source_type_accuracy`, the "1.0 for text sources" restriction beyond the selector test, the moved-text, paraphrase and contradiction fixture families, a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
+
+Refs #89.
+
