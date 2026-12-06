@@ -213,3 +213,11 @@ The amendment above specifies what the suite measures and that the harness must 
 `rubricator.stats` vendors Kendall's tau-b and the bootstrap in pure Python; `scipy` moved from the `eval` extra (now removed) to the `test` extra, where a test cross-checks the coefficient against it, and a test asserts no module in the package imports it.
 
 Refs #86.
+
+### 2026-12-06 — the counter-metrics: the pair is the gate (#93)
+
+- **Deciders:** Thor Whalen (built as the amendment's check (a); shape decisions below are the implementer's, reversible)
+
+`rubricator.evaluation.counter_metrics` implements amendment (a). It is an *arm* over a subject rather than a `Metric`, because stability needs several runs of the subject and the position swap needs the fixture run twice, and a `Metric` sees one produced analysis. `run_arm` runs a subject `runs` times (seed = run index) over the fixtures, each also with its alternatives reversed (AB/BA, on every fixture), and `counter_metric_failures` is the gate: it fails on high stability with low discrimination (Cohen's kappa against the expected analysis, so an agent that says one thing scores 0), on a high blank rate with high evidence availability, on position consistency below its floor, and on a protocol under 3 runs or 2 corpora; every message names the counter-metric. `paradox_audit` lists consecutive points where stability rose while discrimination fell. `ALWAYS_THREE` and `ALWAYS_BLANK` are the two degenerate baselines; the tests assert both fail the gate and which counter-metric names each. The thresholds are keyword arguments with defaults that are guesses, to be settled on the real corpus (#87). The suite is tested against a small synthetic fixture set committed with the tests, because #87 has not landed. Registering the arm as a named `rubricator eval` suite is not done here.
+
+Refs #93.

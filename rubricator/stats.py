@@ -15,9 +15,9 @@ from __future__ import annotations
 import math
 import random
 from statistics import NormalDist
-from typing import Sequence
+from typing import Hashable, Sequence
 
-__all__ = ["kendall_tau_b", "bootstrap_interval", "wilson_interval"]
+__all__ = ["kendall_tau_b", "bootstrap_interval", "wilson_interval", "cohens_kappa"]
 
 
 def kendall_tau_b(x: Sequence[float], y: Sequence[float]) -> float:
@@ -129,3 +129,30 @@ def wilson_interval(successes: int, n: int, *, level: float = 0.95) -> tuple[flo
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
     return (0.0 if successes == 0 else max(0.0, centre - half),
             1.0 if successes == n else min(1.0, centre + half))
+
+
+def cohens_kappa(a: Sequence[Hashable], b: Sequence[Hashable]) -> float | None:
+    """Cohen's kappa: agreement between two raters beyond what their label frequencies give by chance.
+
+    Raw exact match is maximised by a rater that says one thing everywhere when the other mostly
+    does too; kappa is 0 for it (ADR-0008 amendment, #93). ``None`` when kappa is undefined:
+    no pairs, or both raters constant on one and the same label (chance agreement is 1).
+
+    >>> cohens_kappa([3, 3, 3, 3], [1, 2, 3, 3])
+    0.0
+    >>> cohens_kappa([1, 2, 3], [1, 2, 3])
+    1.0
+    >>> cohens_kappa([1, 1], [1, 1]) is None
+    True
+    """
+    if len(a) != len(b):
+        raise ValueError(f"cohens_kappa needs equal-length ratings; got {len(a)} and {len(b)}")
+    n = len(a)
+    if n == 0:
+        return None
+    observed = sum(x == y for x, y in zip(a, b)) / n
+    labels = set(a) | set(b)
+    chance = sum((a.count(k) / n) * (b.count(k) / n) for k in labels)
+    if chance == 1.0:
+        return None
+    return (observed - chance) / (1.0 - chance)
