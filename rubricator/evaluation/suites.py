@@ -11,7 +11,7 @@ that measured nothing (``n = 0`` on every metric) does not pass either, because
 an unmeasured gate is not a passed one (the stance of ``gate_failures``).
 
 >>> sorted(SUITES)
-['adherence', 'discrimination']
+['adherence', 'citations', 'discrimination']
 >>> gate("adherence", {"metrics": {}, "errors": []})
 ['invented_criteria was not measured']
 """
@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
 from rubricator.evaluation.adherence import ADHERENCE_SUITE
+from rubricator.evaluation.citations import CITATION_TIER1, citation_gate
 from rubricator.evaluation.discrimination import DISCRIMINATION_SUITE, gate_failures
 from rubricator.evaluation.harness import Metric
 
@@ -57,6 +58,12 @@ SUITES: Mapping[str, SuiteSpec] = {
             "discrimination", DISCRIMINATION_SUITE,
             "Accuracy, and whether confidence and blanks discriminate (ADR-0012); gates on confidence_inflation_rate.",
             gate=gate_failures,
+        ),
+        SuiteSpec(
+            "citations", CITATION_TIER1,
+            "Are the cited spans there (the deterministic ladder, tier 1, #89); gates on both being 1.0. "
+            "Tier-2 precision/recall and the report-only counter-evidence probe need a checker: citation_suite(checker=...).",
+            gate=citation_gate,
         ),
         SuiteSpec(
             "adherence", ADHERENCE_SUITE,
