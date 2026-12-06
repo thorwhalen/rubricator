@@ -108,8 +108,9 @@ strategies in order [2]:
 
 The matcher is "a modified version of the google-diff-match-patch library, which uses the Bitap
 matching algorithm" [2]. (The blog post states matching succeeds "if the difference is within a
-given acceptance threshold" but does **not** state the threshold — a widely repeated "5% Levenshtein
-tolerance" figure is *(UNVERIFIED — could not locate in the primary source)*. Set our own; see §4.)
+given acceptance threshold" but does **not** state the threshold — no tolerance figure is stated
+there, so we rely on none of the circulating ones (a "5% Levenshtein tolerance" is repeated elsewhere
+and was not found in the primary source). Set our own; see §4.)
 Hypothesis's current client uses a bit-parallel Myers algorithm running in O((k/w)·n) with an API
 of `search(text, pattern, maxErrors) -> {start, end, errors}[]` [31] — the shape our deterministic
 tool should copy.
@@ -496,7 +497,7 @@ fact-checking articles" — and find that every dataset they survey fails at lea
 trained on such data relying on "leaked evidence, which makes them unsuitable in real-world
 scenarios" [30]. REASONING: no benchmark
 I could locate measures omission of contradicting evidence in a decision-matrix setting
-*(UNVERIFIED — could not locate a source; treat as a gap, not as a negative result)*.
+(searched and none found: a gap in what we located, not a negative result).
 
 REASONING — the recommendation, in two parts, one structural and one evaluative:
 

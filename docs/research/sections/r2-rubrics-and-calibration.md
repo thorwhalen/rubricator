@@ -27,7 +27,7 @@ calibration-metric recommendations are strong on the statistics and weak on the 
 which are my own choices. Four cited pages could not be fetched — the IPCC uncertainty guidance note
 and ICD 203 (both primary), the Jonsson & Svingby abstract (paywalled, and elided by the publisher
 from every aggregator tried), and the CDC GRADE handbook page — and are described from verified
-secondary sources or flagged as unverified, inline and in REFERENCES.
+secondary sources or restated without the unverified wording (#42), inline and in REFERENCES.
 
 ---
 
@@ -65,16 +65,13 @@ probabilities, which makes the binning problem disappear by construction.
 ### 1. What actually makes a rubric produce consistent scores
 
 **Analytic beats holistic, but the margin is smaller than the folklore.** The standard citation is
-Jonsson & Svingby's review of 75 rubric studies, which concludes that reliable scoring of
-performance assessments "can be enhanced by the use of rubrics, especially if they are analytic,
-topic-specific, and complemented with exemplars and/or rater training" — while also reporting that
-many of the assessments they reviewed fell *below* the threshold for acceptable reliability [4].
-(UNVERIFIED — could not locate source text. The bibliographic record is confirmed via Crossref and
-OpenAlex, *Educational Research Review* 2(2):130–144, but ScienceDirect returns HTTP 403 and the
-publisher elides the abstract from OpenAlex, Crossref, Semantic Scholar and Europe PMC, so neither
-the quotation nor the "below acceptable" clause could be checked against the source.) If that second
-clause holds it is the important one and it is usually dropped in citation: rubrics raise reliability
-without necessarily raising it to an acceptable level.
+Jonsson & Svingby's review of rubric studies [4], cited for the direction that rubrics can raise the
+reliability of scoring performance assessments. We rely on that direction only. The publisher
+elides the abstract everywhere we can reach (ScienceDirect returns HTTP 403; OpenAlex, Crossref,
+Semantic Scholar and Europe PMC omit it), so we quote no sentence from it, state no study count, and
+make no claim about how many reviewed assessments reached acceptable reliability. The design
+reading that does not depend on the review's wording: a rubric raising reliability is not the same
+as it raising reliability to an acceptable level, so we measure it rather than assume it.
 
 A 2026 within-subjects experiment puts numbers on the components. Across 274 final-year bioscience
 essays, each independently marked by two of seven assessors, a three-way linear mixed model found
@@ -257,11 +254,10 @@ interval is too narrow; preferring the question means it is too wide; indifferen
 90% is a real 90% [13]. (EVIDENCE that the technique exists and is described this way; it is a
 mechanism for exposing the meaning of a probability, not itself a validated intervention.)
 
-**Calibration training.** Hubbard reports that people asked for a 90% interval hit the true value
-far less than 90% of the time before training, and that about half a day of training brings most
-subjects close to calibration. (UNVERIFIED — could not locate source. The specific before/after
-percentages previously given here (≈55% → ≈85%) do not appear on the cited secondary page [13], and I
-could not check them against *How to Measure Anything* itself. Vendor-reported in any case.) A critical reading of the calibration-training evidence base on
+**Calibration training.** Hubbard reports that calibration training improves how often a stated 90% interval contains the true
+value. We cite the direction only and no before/after percentages: the figures once given here
+(≈55% → ≈85%) do not appear on the cited secondary page [13], and *How to Measure Anything* itself
+was not checked. Vendor-reported in any case. A critical reading of the calibration-training evidence base on
 the EA Forum concludes that the published improvements — including Rieber's summaries and the
 frequently cited Shell geologists example — are **within-domain**, that Hubbard's own data is "not a
 controlled trial and he doesn't provide the underlying data", and that cross-domain transfer from
@@ -568,7 +564,7 @@ already-schema-valid analysis plus a gold fixture, so all of them are determinis
 1. [Does Scoring Order (Column-wise vs Row-wise) Change Multi-Criteria Evaluations — for Humans, and for LLMs? — Thor Whalen (2026)](../scoring-order-effects.md) — in this repository, `docs/research/`
 2. [Large Language Models are Inconsistent and Biased Evaluators — Stureborg, Alikaniotis & Suhara (2024)](https://arxiv.org/abs/2405.01724)
 3. [Grading Scale Impact on LLM-as-a-Judge: Human-LLM Alignment Is Highest on 0-5 Grading Scale — Li et al. (2026)](https://arxiv.org/abs/2601.03444)
-4. [The use of scoring rubrics: Reliability, validity and educational consequences — Jönsson & Svingby (2007), *Educational Research Review* 2(2):130–144, doi:10.1016/j.edurev.2007.05.002](https://doi.org/10.1016/j.edurev.2007.05.002) — *bibliographic record verified via Crossref and OpenAlex; ScienceDirect returns HTTP 403 and the publisher elides the abstract from OpenAlex, Crossref, Semantic Scholar and Europe PMC, so the wording attributed to it above is **unverified***
+4. [The use of scoring rubrics: Reliability, validity and educational consequences — Jönsson & Svingby (2007), *Educational Research Review* 2(2):130–144, doi:10.1016/j.edurev.2007.05.002](https://doi.org/10.1016/j.edurev.2007.05.002) — *bibliographic record verified via Crossref and OpenAlex; ScienceDirect returns HTTP 403 and the publisher elides the abstract from OpenAlex, Crossref, Semantic Scholar and Europe PMC, so it is cited for its direction only and nothing is quoted*
 5. [Assessor experience, not rubric type, determines grading reliability in biosciences coursework — Chamberlain, Francis & Herrick (2026), *Frontiers in Education*](https://www.frontiersin.org/journals/education/articles/10.3389/feduc.2026.1729644/full) — *ICC values above are from its Table 2; verified*
 6. [Behaviorally anchored rating scales — Wikipedia, summarising Smith & Kendall (1963)](https://en.wikipedia.org/wiki/Behaviorally_anchored_rating_scales)
 7. [New data on Behaviorally Anchored Rating Scales (BARS): Vanishing high inter-rater reliability — Wiesen, APA Division 5 *Score* (2025)](https://www.apadivisions.org/division-5/publications/score/2025/10/data-scales-reliability)

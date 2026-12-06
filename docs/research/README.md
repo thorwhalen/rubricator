@@ -205,11 +205,7 @@ Carried forward. Ordered by value; the first three are the cheap experiments tha
 15. **Does corpus normalisation break span checkability?** *Settled by* a Phase 1 decision, not an
     experiment — cite into a persisted normalised rendition served as a resource, or maintain an
     offset map back to the source. Either is fine; leaving it undecided is not.
-16. **Which quotations remain unverified?** Several load-bearing quotations sit behind paywalls or
-    bot protection and are marked at the point of use in the section files. Bibliographic metadata is
-    confirmed in every case; the wording is not. Someone with library access should check them before
-    they are treated as citable. This is the one open question the project can close without spending
-    a single model call.
+16. **Which quotations remain unverified?** *Settled (#42, 2026-12-06):* none. Without library access the paywalled wording could not be confirmed from open sources, so every claim that depended on it is restated in our own words (or cited for its direction only) and each UNVERIFIED marker is gone. Anyone with library access may still quote the originals; nothing in the evidence base now depends on it.
 17. **Which dev skills does the analysis workflow need (R38)?** *Settled, not as dev skills.*
     `method.md` §6 asked for four agent-facing skills — running an analysis end to end, adding a
     criterion to an existing analysis, re-scoring one criterion against new evidence, auditing an

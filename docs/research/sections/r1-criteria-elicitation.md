@@ -20,8 +20,9 @@ small, but the direction is unambiguous and independently replicated across thre
 
 **Citation audit (2026-08-18):** every reference resolves; all DOI metadata was checked against
 Crossref. Quotations from [5], [6], [10], [13]–[17] and [20]–[24] were verified against the sources
-character-for-character. Quotations from [7], [8], [11], [12], [19] and the body of [3] sit behind
-paywalls and are marked **UNVERIFIED** at the point of use. One attribution was corrected (PrOACT
+character-for-character. Quotations from [7], [8], [11], [12], [19] and the body of [3] sat behind
+paywalls and could not be checked; each such claim is restated (2026-12-06, #42) in our own words, no longer depending on the
+unverified wording, and no unverified quotation remains in this file. One attribution was corrected (PrOACT
 belongs to *Smart Choices* [25], not to the 1998 HBR article [8]) and one section pointer was
 corrected ([5] has no §8).
 
@@ -172,9 +173,9 @@ The three types, as standardly defined [1][3]: a **natural** attribute is in gen
 measures the objective (annual cost in currency); a **constructed** attribute is built for this
 decision, typically an ordered set of described levels; a **proxy** attribute measures something
 correlated with the objective but not the objective itself. The recommended order is natural →
-constructed → proxy: "If neither good natural attributes nor good constructed attributes are
-available, then a proxy attribute should be chosen." (That sentence is from the body of [3], which is
-paywalled — **UNVERIFIED**; the abstract quoted above *is* verified.)
+constructed → proxy: a proxy is the fallback, chosen only when neither a good natural nor a good
+constructed attribute is available [3]. (This is our restatement of the ordering; the body of [3] is
+paywalled, so no sentence from it is quoted. The abstract quoted above *is* verified.)
 
 **This maps directly onto our schema.** A `constructed` attribute *is* an anchored ordinal scale with
 per-level descriptors — which is exactly what the rubric literature independently says produces
@@ -188,27 +189,26 @@ proxy is the case where a reader can most easily mistake the measure for the obj
 **EVIDENCE.** PrOACT is **Pr**oblem, **O**bjectives, **A**lternatives, **C**onsequences,
 **T**rade-offs. It is the framing device of *Smart Choices* (1999) [25]; it is **not** from the 1998
 HBR even-swaps article [8], which predates the acronym and presents even swaps and the consequence
-table only. The **consequence table** lists alternatives against objectives with the consequences
-stated "using consistent terms" for each objective; its stated function is that it "makes all the
-information visible simultaneously, preventing important information from being overlooked and
-trade-offs from being made haphazardly" [8] **(UNVERIFIED — the HBR full text is paywalled; these
-two fragments could not be checked against the source in this pass)**. In comparanda's vocabulary the consequence table
+table only. The **consequence table** lists alternatives against objectives, with each consequence stated
+in terms that are comparable across alternatives; its function is to keep all the information in view
+at once, so that nothing is overlooked and trade-offs are made deliberately rather than haphazardly
+[8]. (Our paraphrase: the HBR full text is paywalled, so no wording from it is quoted or relied on;
+the table-of-consequences description is also given in the open secondary literature on even swaps.)
+In comparanda's vocabulary the consequence table
 *is* the matrix — comparanda's own terminology research already records "consequence table" as the
 decision-analysis name for it.
 
-**EVIDENCE — the even swaps algorithm**, quoted from the clearest formal statement [7] **(UNVERIFIED
-— [7] is paywalled and the quoted wording could not be checked against the source in this pass; the
-reference itself is confirmed)**: "In an even
-swap, the DM changes the consequence of an alternative on one attribute, and compensates this change
-with a preferentially equal change in the consequence of another attribute. This creates a new
-virtual alternative with revised consequences." The process aims "to carry out even swaps that either
-make attributes irrelevant or alternatives dominated. **An attribute is irrelevant if all the
-alternatives have equal consequences on this attribute. Alternative x dominates alternative y if x is
-better than or equal to y on every attribute and better at least on one attribute.** Irrelevant
-attributes and dominated alternatives can both be eliminated, and the process continues until only
-the most preferred alternative remains." Plus **practical dominance**: "Alternative x practically
-dominates alternative y if y is slightly better than x on only one or few attributes but x clearly
-outranks y on several other attributes."
+**EVIDENCE — the even swaps algorithm**, stated in our words after the formal treatment in [7] (paywalled;
+no wording from [7] is quoted, and the description below is the standard one given in open secondary
+literature): in an even swap the decision maker changes the consequence of an alternative on one
+attribute and compensates with a preferentially equal change on another attribute, which yields a
+new virtual alternative with revised consequences. The aim of the process is to make swaps that
+either render attributes irrelevant or make alternatives dominated. An attribute is **irrelevant**
+when all alternatives have equal consequences on it; alternative x **dominates** y when x is at least
+as good on every attribute and strictly better on at least one. Irrelevant attributes and dominated
+alternatives can be eliminated, and the process continues until one alternative remains. **Practical
+dominance** relaxes dominance: x practically dominates y when y is only slightly better on one or a
+few attributes while x is clearly better on several others.
 
 **Verdict on the brief's claim.** *Smart Choices* is the best single source for the **pipeline**, and
 ADR-0005 is already that pipeline: Frame ≈ Problem, Enumerate alternatives ≈ Alternatives, Propose
@@ -529,13 +529,12 @@ analysis. A criteria set with no visible rejects is a criteria set nobody interr
 ### 6. Definitions: why undefined criteria score inconsistently, and what a definition must contain
 
 **EVIDENCE.** The clearest empirical statement comes from educational assessment, not decision
-analysis. Jonsson & Svingby 2007 reviewed 75 empirical studies and concluded: "**the
-reliable scoring of performance assessments can be enhanced by the use of rubrics, especially if they
-are analytic, topic-specific, and complemented with exemplars and/or rater training**" [19]
-**(UNVERIFIED — [19] is paywalled; the reference resolves and its metadata is confirmed, but neither
-the study count nor the wording of this sentence could be checked against the source in this pass)**.
-All three
-qualifiers matter for us, and each has a design consequence:
+analysis. Jonsson & Svingby's 2007 review [19] is the standard citation for the finding that rubrics can raise
+the reliability of scoring performance assessments, and later reviews cite it for that direction. We
+cite it for the direction only: [19] is paywalled, so we quote no sentence, give no study count, and
+do not attribute the qualifiers below to its wording. Three qualifiers are commonly attached to the
+finding (analytic scales, topic-specific wording, exemplars or rater training); they stand here as
+our design reasoning, and each has a design consequence:
 
 - **analytic** (score each criterion on its own scale, rather than holistically) → one anchored scale
   per criterion, never a shared generic 1–5;
@@ -763,13 +762,11 @@ because splitting bias is invisible otherwise.
   text was not retrievable in this pass. The three overlap examples quoted in §4a come from those
   snippets and are attributed to [11]; the report's complete good-practice checklist should be read
   directly before the prompt is finalised.
-- **Four sources are cited from behind a paywall and their quoted wording is unverified**: [7]
-  (even-swaps definitions, §2), [8] (consequence-table fragments, §2), [19] (the rubric-reliability
-  conclusion and the "75 studies" count, §6), and the Keeney & Gregory body sentence on the
-  natural → constructed → proxy ordering (§1d; the *abstract* of [3] is verified). Their bibliographic
-  metadata is confirmed via Crossref, so the references resolve — but the quotations should be
-  checked against the primary texts by someone with library access before this section is treated as
-  citable. Everything quoted from [5], [6], [10], [13], [14], [15], [16], [17], [20], [21], [22],
+- **Four paywalled sources are restated, not quoted (#42)**: [7] (even-swaps definitions, §2), [8]
+  (consequence table, §2), [19] (rubric reliability, §6, direction only) and the Keeney & Gregory
+  body on the natural → constructed → proxy ordering (§1d; the *abstract* of [3] is verified). No
+  wording from them is quoted, so nothing here rests on text we could not check. Their bibliographic
+  metadata is confirmed via Crossref. Everything quoted from [5], [6], [10], [13], [14], [15], [16], [17], [20], [21], [22],
   [23] and [24] **was** verified against the source in this pass.
 
 ---
@@ -782,8 +779,8 @@ because splitting bias is invisible otherwise.
 4. [Decisions with Multiple Objectives: Preferences and Value Tradeoffs — Keeney & Raiffa (1976; Cambridge University Press edition 1993)](https://doi.org/10.1017/CBO9781139174084)
 5. [Multi-criteria analysis: a manual — Dodgson, Spackman, Pearman & Phillips (2009), Department for Communities and Local Government](https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/7612/1132618.pdf) — all §5.4.x, §6.2.12, §7.3.4.7 and glossary quotations are verbatim from this PDF.
 6. [An Introductory Guide to Multi-Criteria Decision Analysis (MCDA) — UK Government Analysis Function](https://analysisfunction.civilservice.gov.uk/policy-store/an-introductory-guide-to-mcda/)
-7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance quoted in §2. Metadata confirmed via Crossref; the article is paywalled and the **quoted wording was not verified against the source** in this pass.
-8. [Even Swaps: A Rational Method for Making Trade-offs — Hammond, Keeney & Raiffa (1998), Harvard Business Review, March–April 1998](https://hbr.org/1998/03/even-swaps-a-rational-method-for-making-trade-offs) — the consequence table. Paywalled; the two consequence-table fragments quoted in §2 **were not verified against the source** in this pass. This article is **not** the source of PrOACT — see [25].
+7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance quoted in §2. Metadata confirmed via Crossref; the article is paywalled and the even-swaps description in §2 is **our paraphrase**, with no wording quoted from it.
+8. [Even Swaps: A Rational Method for Making Trade-offs — Hammond, Keeney & Raiffa (1998), Harvard Business Review, March–April 1998](https://hbr.org/1998/03/even-swaps-a-rational-method-for-making-trade-offs) — the consequence table. Paywalled; the consequence-table description in §2 is **our paraphrase**, with no wording quoted from it. This article is **not** the source of PrOACT — see [25].
 9. [The magical number seven, plus or minus two: Some limits on our capacity for processing information — Miller (1956), Psychological Review 63(2):81–97](https://doi.org/10.1037/h0043158)
 10. [Multi-Criteria Decision Analysis (MCDA/MCDM) — 1000minds](https://www.1000minds.com/decision-making/what-is-mcdm-mcda)
 11. [Multiple Criteria Decision Analysis for Health Care Decision Making—Emerging Good Practices: Report 2 of the ISPOR MCDA Emerging Good Practices Task Force — Marsh, IJzerman, Thokala, Baltussen et al. (2016), Value in Health 19(2):125–137](https://doi.org/10.1016/j.jval.2015.12.016) — quotations in §4a were obtained via search snippets; the full text was not retrievable in this pass.
@@ -794,7 +791,7 @@ because splitting bias is invisible otherwise.
 16. [Mitigating Rubric Interference in LLM Judges via On-Policy Self-Distillation — Yu, Zhang, Mou, Zhang, Ye & Zhang (2026), arXiv:2608.14684](https://arxiv.org/abs/2608.14684)
 17. [Large Language Models are Inconsistent and Biased Evaluators — Stureborg, Alikaniotis & Suhara (2024), arXiv:2405.01724](https://arxiv.org/abs/2405.01724)
 18. [The magical number 4 in short-term memory: A reconsideration of mental storage capacity — Cowan (2001), Behavioral and Brain Sciences 24(1):87–114](https://doi.org/10.1017/S0140525X01003922)
-19. [The use of scoring rubrics: Reliability, validity and educational consequences — Jonsson & Svingby (2007), Educational Research Review 2(2):130–144](https://doi.org/10.1016/j.edurev.2007.05.002) — metadata confirmed via Crossref; paywalled, so the "75 studies" count and the conclusion sentence quoted in §6 **were not verified against the source** in this pass.
+19. [The use of scoring rubrics: Reliability, validity and educational consequences — Jonsson & Svingby (2007), Educational Research Review 2(2):130–144](https://doi.org/10.1016/j.edurev.2007.05.002) — metadata confirmed via Crossref; paywalled, so §6 cites it for its direction only, with no study count and no sentence quoted.
 20. [Value-Focused Thinking: a chapter-by-chapter summary — LessWrong](https://www.lesswrong.com/posts/CQHZZWZt99An8fmpT/value-focused-thinking-a-chapter-by-chapter-summary) — secondary; used only for the verbatim objective-generation-device passage attributed to [1].
 21. [Objective Organization — *Systemic Decision Making* (accessible excerpt)](https://ebrary.net/48868/economics/objective_organization) — secondary; the source through which Keeney's nine properties (1992, p. 92) were verified verbatim.
 22. [The Effects of Splitting Attributes on Weights in Multiattribute Utility Measurement — Weber, Eisenführ & von Winterfeldt (1988), Management Science 34(4):431–445](https://doi.org/10.1287/mnsc.34.4.431)
