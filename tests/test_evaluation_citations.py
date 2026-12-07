@@ -369,3 +369,37 @@ def test_contradiction_family_a_verbatim_span_that_says_the_opposite_is_scored_c
     suite = citation_suite(checker=StubChecker())
     assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0  # the quote is genuinely there: tier 1 passes it
     assert _value(fx, suite, "contradiction_rate")[0] == 1.0  # tier 2 is what flags that it says the opposite
+
+
+def test_polarity_mismatch_flags_a_quote_of_the_opposite_polarity_and_nothing_else() -> None:
+    from rubricator.tools.citations import polarity_mismatch as pm
+
+    assert pm("Alpha supports SSO", "Alpha does not support SSO.")
+    assert pm("Alpha doesn't support SSO", "Alpha supports SSO.")  # both directions, contraction included
+    assert not pm("Alpha supports SSO", "Alpha supports SSO and SCIM.")
+    assert not pm("Alpha supports SSO", "Beta does not support SCIM.")  # a negation about something else
+    assert pm("Alpha is fast", "Alpha is not fast")
+    assert not pm("Alpha is", "Alpha is not")  # a one-word topic is too thin to judge
+    assert pm("Alpha supports SSO", "Intro. Alpha never supports SSO in the free plan.")  # any sentence of the passage
+    assert not pm("Alpha supports SSO", "Alpha supports SSO", cues=frozenset())  # the cue list is a seam
+    assert pm("Alpha supports SSO", "Alpha lacks support for SSO", cues=frozenset({"lacks"}))
+
+
+def test_polarity_mismatch_rate_is_the_deterministic_trap_for_the_contradiction_family() -> None:
+    source = "Alpha does not support SSO. Beta ships monthly."
+    refs = [_ref("Alpha does not support SSO.")]
+    ok = _cell("a", [_ref("Beta ships monthly.")], justification="Beta ships monthly")
+    trap = _cell("b", refs, justification="Alpha supports SSO")
+    base = _fixture(ok, trap)
+    fx = Fixture(id="f", family="k", sources={"doc.txt": source.encode()}, meta={}, digest="d", expected=base.expected)
+    suite = citation_suite()  # no checker: the trap needs no model
+    assert _value(fx, suite, "polarity_mismatch_rate")[0] == 1 / 2
+    assert _value(fx, suite, "quote_verbatim_rate")[0] == 1.0  # the ladder passes it: the quote is really there
+
+
+def test_a_rise_in_polarity_mismatch_is_a_regression_and_a_fall_is_not() -> None:
+    from rubricator.evaluation.citations import citation_regressions
+
+    m = lambda v: {"metrics": {"polarity_mismatch_rate": {"n": 3, "mean": v}}}
+    assert citation_regressions(m(0.4), m(0.1)) == ["polarity_mismatch_rate rose from 0.100 to 0.400"]
+    assert citation_regressions(m(0.1), m(0.4)) == []
