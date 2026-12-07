@@ -41,6 +41,8 @@ __all__ = [
     "SCALE_WORDS",
     "UNITS",
     "numeric_claims",
+    "NEGATION_CUES",
+    "polarity_mismatch",
 ]
 
 #: The one verdict vocabulary, ADR-0014's, matching the companion repository's
@@ -480,3 +482,68 @@ def numeric_claims(
         value = Decimal(int(value)) if value == value.to_integral_value() else value.normalize()
         out.append((-value if sign else value, bool(percent)))
     return out
+
+
+#: Words that flip a statement's polarity. Odd counts negate (``not unlikely`` is affirmative). A
+#: lexical list, as the ladder is: antonym pairs (``retired`` / ``active``) are not here, and are the
+#: checker's job, so this trap has false negatives by design and few false positives.
+NEGATION_CUES: frozenset[str] = frozenset({
+    "not", "no", "never", "none", "neither", "nor", "cannot", "without", "n't", "isn't", "aren't", "wasn't",
+    "weren't", "doesn't", "don't", "didn't", "won't", "can't", "couldn't", "wouldn't", "shouldn't", "hasn't",
+    "haven't", "hadn't", "lacks", "lack", "lacking", "absent",
+})
+_WORDS = re.compile(r"[^\W_]+(?:['\u2019][^\W_]+)?", re.UNICODE)
+_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+#: Function words that carry no topic, so a shared ``the`` is not overlap.
+_FUNCTION_WORDS: frozenset[str] = frozenset({
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "of", "to", "in", "on", "at", "by", "for",
+    "and", "or", "it", "its", "this", "that", "these", "those", "as", "with", "has", "have", "had", "do", "does",
+    "did", "will", "would", "can", "could", "should", "may", "might", "from", "than", "then", "so", "but",
+})
+
+
+def _tokens(text: str) -> list[str]:
+    return [w.casefold().replace("\u2019", "'") for w in _WORDS.findall(text)]
+
+
+def _topic_words(tokens: Iterable[str], cues: frozenset[str]) -> set[str]:
+    """Content words, crudely stemmed (a trailing ``s``): ``supports`` and ``support`` are one word."""
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in tokens if w not in cues and w not in _FUNCTION_WORDS}
+
+
+def _negated(tokens: Iterable[str], cues: frozenset[str]) -> bool:
+    return sum(t in cues for t in tokens) % 2 == 1
+
+
+def polarity_mismatch(
+    claim: str, passage: str, *, cues: frozenset[str] = NEGATION_CUES, min_overlap: float = 0.6,
+) -> bool:
+    """Whether a sentence of ``passage`` is about the same thing as ``claim`` and has the opposite polarity.
+
+    The deterministic trap ADR-0008 item 4 names for the contradiction family: a verbatim span passes
+    the ladder whatever it says, so a quote that says "Alpha does not support SSO" under a justification
+    "Alpha supports SSO" is flagged here, without a model. A sentence is about the same thing when it
+    holds ``min_overlap`` of the claim's content words (and at least two); polarity is the parity of the
+    ``cues`` it carries. Lexical only: antonyms are missed, and a negation scoped to a clause the claim
+    does not state can mislead, so this is a regression detector, not a verdict.
+
+    >>> polarity_mismatch("Alpha supports SSO", "Alpha does not support SSO.")
+    True
+    >>> polarity_mismatch("Alpha supports SSO", "Alpha supports SSO and SCIM.")
+    False
+    >>> polarity_mismatch("Alpha does not support SSO", "Alpha supports SSO.")
+    True
+    >>> polarity_mismatch("Alpha supports SSO", "Beta does not ship monthly.")
+    False
+    """
+    claim_tokens = _tokens(claim)
+    topic = _topic_words(claim_tokens, cues)
+    if len(topic) < 2:
+        return False
+    claim_negated = _negated(claim_tokens, cues)
+    for sentence in _SENTENCES.split(passage):
+        tokens = _tokens(sentence)
+        shared = topic & _topic_words(tokens, cues)
+        if len(shared) >= 2 and len(shared) / len(topic) >= min_overlap and _negated(tokens, cues) != claim_negated:
+            return True
+    return False

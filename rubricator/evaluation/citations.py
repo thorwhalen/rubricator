@@ -45,10 +45,10 @@ from typing import Any, Callable, Mapping, Protocol, Sequence
 
 from rubricator.evaluation.discrimination import has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
-from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims
+from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims, polarity_mismatch
 
 __all__ = [
-    "CITATION_TIER1", "DEFAULT_K", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
+    "CITATION_TIER1", "DEFAULT_K", "POLARITY_MISMATCH_RATE", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
     "citation_gate", "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only",
     "tier2_metrics",
 ]
@@ -245,6 +245,22 @@ SOURCE_TYPE_ACCURACY = Metric(
     description="Share of cited spans whose sourceType matches the fixture's label for the source. No regression vs the previous release.")
 
 
+def _polarity_mismatch(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
+    """Share of statements with a verified cited passage whose polarity opposes the justification.
+
+    Deterministic (:func:`~rubricator.tools.citations.polarity_mismatch`), so it sits beneath the checker's
+    ``contradiction_rate`` the way the ladder sits beneath its precision: a cheap, lexical trap for the
+    contradiction family. Lower is better; nightly, in the regression delta, never a release gate.
+    """
+    statements = _statements(fixture, produced)
+    return _share(sum(any(polarity_mismatch(c, p) for p in ps) for c, ps, _ in statements), len(statements))
+
+
+POLARITY_MISMATCH_RATE = Metric(
+    "polarity_mismatch_rate", version=1, tier="nightly", measure=_polarity_mismatch,
+    description="Share of statements with a verbatim cited passage of opposite polarity to the claim (lexical trap). No rise vs the previous release.")
+
+
 def tier2_metrics(checker: Checker) -> tuple[Metric, ...]:
     """Precision, recall and contradiction rate, each its own number, over ``checker`` (nightly)."""
     return (
@@ -285,7 +301,7 @@ def citation_suite(
     *, checker: Checker | None = None, probe: CounterProbe | None = None, k: int = DEFAULT_K,
 ) -> tuple[Metric, ...]:
     """The tier-1 floor and ``source_type_accuracy`` always; the checker's tier-2 metrics when ``checker`` is given; the counter probe when both are."""
-    metrics = [*CITATION_TIER1, SOURCE_TYPE_ACCURACY]
+    metrics = [*CITATION_TIER1, SOURCE_TYPE_ACCURACY, POLARITY_MISMATCH_RATE]
     if checker is not None:
         metrics += tier2_metrics(checker)
         if probe is not None:
@@ -327,7 +343,7 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
 def citation_regressions(
     report: Mapping[str, Any], previous: Mapping[str, Any], *, tolerance: float = REGRESSION_TOLERANCE,
 ) -> list[str]:
-    """Nightly metrics that fell by more than ``tolerance`` since ``previous`` (higher is better, bar the contradiction rate).
+    """Nightly metrics that fell by more than ``tolerance`` since ``previous`` (higher is better, bar the contradiction and polarity-mismatch rates).
 
     The nightly gate is "no regression vs the previous release": a delta, never an absolute bar,
     because the checker's own ceiling is about 80% macro-F1. Report-only metrics are skipped.
@@ -338,9 +354,9 @@ def citation_regressions(
     >>> citation_regressions({"metrics": {"contradiction_rate": m(0.1)}}, {"metrics": {"contradiction_rate": m(0.3)}})
     []
     """
-    lower_is_better = {"contradiction_rate"}
+    lower_is_better = {"contradiction_rate", "polarity_mismatch_rate"}
     failures = []
-    for name in ("citation_precision", "citation_recall", "contradiction_rate", "source_type_accuracy"):
+    for name in ("citation_precision", "citation_recall", "contradiction_rate", "polarity_mismatch_rate", "source_type_accuracy"):
         now = ((report.get("metrics") or {}).get(name) or {})
         before = ((previous.get("metrics") or {}).get(name) or {})
         if not now.get("n") or not before.get("n"):
