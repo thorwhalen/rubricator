@@ -10,7 +10,12 @@ source its ``target`` names, so the ladder's verdicts are the floor under everyt
 - ``quote_verbatim_rate`` -- share whose quote is found verbatim (verdict ``exact`` or ``normalised``);
 - ``numeric_support_rate`` -- share of the numbers a justification states that appear in the quotes the
   ladder found verbatim (no model: :func:`numeric_claims`). Gated at 1.0 where measured; a fixture
-  set whose justifications state no number does not measure it, and that is not a failure.
+  set whose justifications state no number does not measure it, and that is not a failure;
+- ``unsupported_high_confidence_rate`` -- share of ``high``-confidence valued cells whose evidence the
+  ladder does not back: no cited text span found verbatim, or a stated number absent from the verbatim
+  quotes. ADR-0006 broken, so the gate is **0**, not 1.0 (:data:`CITATION_CEILINGS`). It is the
+  verified counterpart of the discrimination suite's structural ``confidence_inflation_rate``
+  (which only asks that a span exist). Not measured where no cell is ``high``.
 
 **Tier 2, nightly, a checker.** A :class:`Checker` (a small NLI model in the nightly run, a stub in
 tests) says whether passages support or contradict a claim. These are a regression detector, never an
@@ -43,12 +48,12 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
-from rubricator.evaluation.discrimination import has_value, live_cells
+from rubricator.evaluation.discrimination import cell_levels, has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
 from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims, polarity_mismatch
 
 __all__ = [
-    "CITATION_TIER1", "DEFAULT_K", "POLARITY_MISMATCH_RATE", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
+    "CITATION_CEILINGS", "CITATION_TIER1", "DEFAULT_K", "POLARITY_MISMATCH_RATE", "REGRESSION_TOLERANCE", "SOURCE_TYPE_ACCURACY", "Checker", "CounterProbe",
     "citation_gate", "citation_regressions", "citation_suite", "counter_evidence_metric", "is_report_only",
     "tier2_metrics",
 ]
@@ -63,7 +68,9 @@ _REPORT_ONLY_PREFIXES = ("counter_evidence_missed@",)
 #: The tier-1 metrics every run must measure.
 _REQUIRED_TIER1 = ("citation_resolvability", "quote_verbatim_rate")
 #: A tier-1 metric that gates only where a fixture gives it something to measure (a justification stating a number).
-_OPTIONAL_TIER1 = ("numeric_support_rate",)
+_OPTIONAL_TIER1 = ("numeric_support_rate", "unsupported_high_confidence_rate")
+#: Tier-1 metrics where lower is better: the gate is a ceiling, not 1.0. ADR-0006: an unsupported ``high`` is a break.
+CITATION_CEILINGS = {"unsupported_high_confidence_rate": 0.0}
 
 
 def is_report_only(name: str) -> bool:
@@ -184,6 +191,29 @@ def _numeric_support(fixture: Fixture, produced: Mapping[str, Any]) -> float | N
     return _share(supported, claims)
 
 
+def _unsupported_high_confidence(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
+    """Share of valued ``high``-confidence cells whose evidence fails the deterministic check.
+
+    A cell is unsupported when none of its checkable cited spans is found verbatim in its source (a
+    cell citing only the agent's inference, or nothing, included), or when a number its justification
+    states is not in those verbatim quotes (:func:`_numeric_support`'s rule). Stricter than the
+    discrimination suite's ``confidence_inflation_rate``, which asks only that a citable span exists:
+    here the span must also be real.
+    """
+    levels = cell_levels(produced)
+    high = [(k, a) for k, a in live_cells(produced, _SCORE).items() if a and has_value(a) and levels.get(k) == 3]
+
+    def supported(assertion: Mapping[str, Any]) -> bool:
+        passages = [_quote(r) for r in assertion.get("evidence") or ()
+                    if _checkable(r) and _verdict(fixture, r) in VERDICTS_VERBATIM]
+        if not passages:
+            return False
+        shown = set(numeric_claims(" ".join(passages)))
+        return all(n in shown for n in numeric_claims(assertion.get("justification") or ""))
+
+    return _share(sum(not supported(a) for _, a in high), len(high))
+
+
 CITATION_TIER1 = (
     Metric("citation_resolvability", version=1, tier="ci", measure=_resolvability,
            description="Share of cited text spans with a quote whose target is a source of the fixture. Gate: 1.0."),
@@ -191,6 +221,8 @@ CITATION_TIER1 = (
            description="Share of cited text spans the deterministic ladder finds verbatim (exact or normalised). Gate: 1.0."),
     Metric("numeric_support_rate", version=2, tier="ci", measure=_numeric_support,
            description="Share of the numbers a justification states that appear in its verbatim-found quotes. Gate: 1.0 where measured."),
+    Metric("unsupported_high_confidence_rate", version=1, tier="ci", measure=_unsupported_high_confidence,
+           description="Share of high-confidence cells with no verbatim-found cited span, or a stated number the quotes lack. Gate: 0 where measured (ADR-0006)."),
 )
 
 
@@ -313,7 +345,7 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
     """Why ``report`` must not release; ``[]`` if it may. Reads tier 1 only.
 
     Both tier-1 metrics must be measured, and every metric the report carries at tier ``ci`` must be
-    1.0. Tier-2 (nightly) and release-tier metrics are never read, and a report-only metric
+    1.0 (or at most its ceiling, :data:`CITATION_CEILINGS`). Tier-2 (nightly) and release-tier metrics are never read, and a report-only metric
     (:func:`is_report_only`) is exempt whatever tier it declares: the checker "never gates a release
     without a deterministic check underneath it", and ``counter_evidence_missed@k`` is reported, never gated.
 
@@ -335,6 +367,9 @@ def citation_gate(report: Mapping[str, Any]) -> list[str]:
         if not found.get("n"):
             if name not in _OPTIONAL_TIER1:
                 failures.append(f"{name} was not measured")
+        elif name in CITATION_CEILINGS:
+            if found["mean"] > CITATION_CEILINGS[name]:
+                failures.append(f"{name} {found['mean']:.3f} exceeds the ceiling {CITATION_CEILINGS[name]:g}")
         elif found["mean"] < 1.0:
             failures.append(f"{name} {found['mean']:.3f} is below 1.0")
     return failures

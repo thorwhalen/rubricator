@@ -403,3 +403,38 @@ def test_a_rise_in_polarity_mismatch_is_a_regression_and_a_fall_is_not() -> None
     m = lambda v: {"metrics": {"polarity_mismatch_rate": {"n": 3, "mean": v}}}
     assert citation_regressions(m(0.4), m(0.1)) == ["polarity_mismatch_rate rose from 0.100 to 0.400"]
     assert citation_regressions(m(0.1), m(0.4)) == []
+
+
+# --- unsupported_high_confidence_rate (tier 1, gate 0) ----------------------------------------------------------
+
+def _graded(cell, confidence):
+    cell["assertions"][0]["confidence"] = confidence
+    return cell
+
+
+def test_a_high_cell_needs_a_verbatim_span_and_its_numbers_in_it() -> None:
+    fx = _fixture(
+        _graded(_cell("a", [_ref(QUOTE_OK)]), "high"),                      # supported
+        _graded(_cell("b", [_ref(QUOTE_PARAPHRASE)]), "high"),              # the span is not verbatim
+        _graded(_cell("c", []), "high"),                                    # nothing cited
+        _graded(_cell("d", [_ref(QUOTE_OK)], justification="Alpha is supported until 31 July 2031"), "high"),  # number not quoted
+        _graded(_cell("e", [_ref(QUOTE_PARAPHRASE)]), "medium"),            # not high: not this metric's business
+    )
+    value, report = _value(fx, citation_suite(), "unsupported_high_confidence_rate")
+    assert value == 3 / 4
+    assert gate("citations", report)[-1] == "unsupported_high_confidence_rate 0.750 exceeds the ceiling 0"
+
+
+def test_an_inference_only_high_cell_is_unsupported_and_a_clean_run_passes_the_gate() -> None:
+    inference = {"id": "e", "sourceType": "agent-inference", "selectors": []}
+    fx = _fixture(_graded(_cell("a", [inference], justification="Alpha is fine"), "high"))
+    assert _value(fx, citation_suite(), "unsupported_high_confidence_rate")[0] == 1.0
+    good = _fixture(_graded(_cell("a", [_ref(QUOTE_OK)]), "high"))
+    value, report = _value(good, citation_suite(), "unsupported_high_confidence_rate")
+    assert value == 0.0 and gate("citations", report) == []
+
+
+def test_no_high_cell_leaves_it_unmeasured_and_the_gate_passes() -> None:
+    fx = _fixture(_graded(_cell("a", [_ref(QUOTE_OK)]), "low"))
+    value, report = _value(fx, citation_suite(), "unsupported_high_confidence_rate")
+    assert value is None and gate("citations", report) == []

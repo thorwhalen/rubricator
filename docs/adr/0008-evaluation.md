@@ -243,7 +243,10 @@ Refs #93.
 
 **Added the same day (fifth round):** the polarity trap. `rubricator.tools.citations.polarity_mismatch(claim, passage)` is true when a sentence of the passage holds most of the claim's content words and has the opposite polarity (the parity of `NEGATION_CUES`); `polarity_mismatch_rate` (nightly, lower is better, no checker needed) is the share of statements with a verified cited passage that does, and its rise is a regression. It is lexical: antonyms (`retired` against `active`) are missed and a negation scoped to a clause the claim does not state can mislead, so it is a regression detector beneath the checker's `contradiction_rate`, not a verdict. The cue list and the overlap are keyword seams.
 
-**Not built (the issue stays open for them):** `unsupported_high_confidence_rate` (its content is `confidence_inflation_rate` in the discrimination suite), the "1.0 for text sources" restriction beyond the selector test, the families on the real corpus (#87), a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
+### 2026-12-07 — `unsupported_high_confidence_rate` (#89)
+
+`unsupported_high_confidence_rate` joins tier 1 (`rubricator.evaluation.citations`): the share of valued `high`-confidence cells whose evidence the deterministic ladder does not back, meaning no checkable cited span found verbatim in its fixture source, or a number the justification states that the verbatim quotes lack (the `numeric_support_rate` rule). It is the verified counterpart of the discrimination suite's `confidence_inflation_rate`, which only asks that a citable span exist; both stay, since the discrimination one also grades the confidence measure's own cells. The gate is a **ceiling of 0** (ADR-0006), not 1.0: `CITATION_CEILINGS` maps a tier-1 metric to its ceiling, and `citation_gate` reads it. Not measured, and not failed, where a run has no `high` cell. Synthetic fixtures only; no model.
+
+**Not built (the issue stays open for them):** the "1.0 for text sources" restriction beyond the selector test, the families on the real corpus (#87), a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
 
 Refs #89.
-
