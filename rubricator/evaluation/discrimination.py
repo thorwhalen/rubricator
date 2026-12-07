@@ -37,7 +37,7 @@ from rubricator.tools.aggregate import assertion_confidence
 from rubricator.stats import kendall_tau_b, wilson_interval
 
 __all__ = [
-    "LEVELS", "live_cells", "has_value", "MAX_CONFIDENCE_INFLATION_RATE", "DISCRIMINATION_SUITE", "confidence_report",
+    "LEVELS", "live_cells", "has_value", "cell_levels", "MAX_CONFIDENCE_INFLATION_RATE", "DISCRIMINATION_SUITE", "confidence_report",
     "correct_scores", "gate_failures",
 ]
 
@@ -128,6 +128,8 @@ def graded_cells(fixture: Fixture, produced: Mapping[str, Any]) -> list[tuple[in
 #: whether an assertion carries a value (not a blank).
 live_cells = _cells
 has_value = _has_value
+#: The confidence level of every cell (see :func:`_levels`), for checks that grade a cell by its level.
+cell_levels = _levels
 
 
 def _share(hits: int, total: int) -> float | None:
