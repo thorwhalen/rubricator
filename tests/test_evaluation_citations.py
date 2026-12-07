@@ -205,6 +205,29 @@ def test_numeric_claims_keep_the_sign_and_skip_numbers_that_are_part_of_a_name()
     assert numeric_claims("a quote of -5") != numeric_claims("a quote of 5")  # a negative claim is not supported by the positive one
 
 
+def test_numeric_claims_read_scale_words_as_the_number_they_stand_for() -> None:
+    from decimal import Decimal
+
+    from rubricator.tools.citations import numeric_claims
+
+    assert numeric_claims("1.5 million, 2 Billion, 3bn, 4k and 5 thousand") == [
+        (Decimal(v), False) for v in (1500000, 2000000000, 3000000000, 4000, 5000)]
+    assert numeric_claims("1,500,000 and 1.5 million") == [(Decimal(1500000), False)] * 2
+    assert numeric_claims("12 million percent") == [(Decimal(12000000), True)]
+    assert numeric_claims("5 k, 3 m wide, 2 millionaires") == [(Decimal(5), False), (Decimal(3), False), (Decimal(2), False)]  # bare numbers, not scales
+
+
+def test_a_number_written_with_a_scale_word_is_supported_by_its_digits_and_the_reverse() -> None:
+    source = "Alpha has 1,500,000 users and 2 million seats."
+    refs = [_ref("1,500,000 users and 2 million seats")]
+    fx = Fixture(id="f", family="k", sources={"doc.txt": source.encode()}, meta={}, digest="d", expected=_fixture(_cell("a", refs)).expected)
+    ok = _cell("a", refs, justification="Alpha has 1.5 million users and 2,000,000 seats")
+    wrong = _cell("b", refs, justification="Alpha has 1.6 million users")
+    fx = Fixture(id="f", family="k", sources=fx.sources, meta={}, digest="d", expected=_fixture(ok, wrong).expected)
+    value, _ = _value(fx, citation_suite(), "numeric_support_rate")
+    assert value == 2 / 3
+
+
 def test_numeric_support_is_the_share_of_stated_numbers_found_in_the_verified_quotes() -> None:
     ok = _cell("a", [_ref(QUOTE_OK)], justification="Alpha is supported until 30 June 2029")           # 30, 2029: both quoted
     off = _cell("b", [_ref(QUOTE_OK)], justification="Alpha is supported until 30 June 2031")          # 30 yes, 2031 no

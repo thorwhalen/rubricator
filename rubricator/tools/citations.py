@@ -38,6 +38,7 @@ __all__ = [
     "normalise_for_match",
     "check_citation",
     "check_citations",
+    "SCALE_WORDS",
     "numeric_claims",
 ]
 
@@ -395,10 +396,18 @@ def check_citations(citations: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     ).as_dict()
 
 
-#: A number: an optional sign, thousands groups or plain digits, an optional fraction, an optional percent
-#: marker. Not one inside a word or a name (``COVID-19``, ``Q3``, ``v1.2.3``), nor an ordinal (``1st``).
+#: Scale words a number may carry (``1.5 million``), as multipliers. ``k`` only directly after the digits
+#: (``5k``): a spaced ``5 k`` is not a scale. ``m`` is left out on purpose (metres, minutes).
+SCALE_WORDS: dict[str, int] = {
+    "thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10**12, "mn": 10**6, "bn": 10**9, "k": 10**3,
+}
+
+#: A number: an optional sign, thousands groups or plain digits, an optional fraction, an optional scale
+#: word, an optional percent marker. Not one inside a word or a name (``COVID-19``, ``Q3``,
+#: ``v1.2.3``), nor an ordinal (``1st``).
 _NUMBER = re.compile(
-    r"(?<![\w.])(?<!\w[-\u2212])([-\u2212]?)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(\.\d+)?\s?(%|percent\b|per cent\b)?(?!\w)",
+    r"(?<![\w.])(?<!\w[-\u2212])([-\u2212]?)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(\.\d+)?"
+    r"(?:\s?(thousand|million|billion|trillion|mn|bn)\b|(k)\b)?\s?(%|percent\b|per cent\b)?(?!\w)",
     re.IGNORECASE,
 )
 
@@ -407,18 +416,24 @@ def numeric_claims(text: str) -> list[tuple[Decimal, bool]]:
     """The numbers ``text`` states, as ``(value, is_percent)``: separators and trailing zeros do not matter.
 
     ``30 June 2029`` states 30 and 2029; ``4.0`` is 4; ``1,200`` is 1200; ``-5`` is negative; ``12%``,
-    ``12 percent`` and ``12 per cent`` are 12 as a percentage (not the bare 12). A number inside a word
-    or name (``COVID-19``, ``Q3``), a version (``v1.2.3``) and an ordinal (``1st``) are not claims. No
-    scale words (``1.5 million``) and no unit conversion: regex only, no model.
+    ``12 percent`` and ``12 per cent`` are 12 as a percentage (not the bare 12). A scale word multiplies
+    (:data:`SCALE_WORDS`): ``1.5 million`` is ``1,500,000``. A number inside a word or name
+    (``COVID-19``, ``Q3``), a version (``v1.2.3``) and an ordinal (``1st``) are not claims. No unit
+    conversion: regex only, no model.
 
     >>> numeric_claims("grew 1,200 units, 4.0 stars and 12 percent")
     [(Decimal('1200'), False), (Decimal('4'), False), (Decimal('12'), True)]
     >>> numeric_claims("COVID-19 raised it by -5 points, the 1st time since Q3")
     [(Decimal('-5'), False)]
+    >>> numeric_claims("1.5 million users, 2bn, 3k and 4 thousand") == [
+    ...     (Decimal(v), False) for v in (1500000, 2000000000, 3000, 4000)]
+    True
     """
     out = []
-    for sign, whole, frac, percent in _NUMBER.findall(text):
+    for sign, whole, frac, word, short, percent in _NUMBER.findall(text):
         value = Decimal(whole.replace(",", "") + frac)
+        scale = SCALE_WORDS.get((word or short).lower(), 1)
+        value = value * scale
         value = Decimal(int(value)) if value == value.to_integral_value() else value.normalize()
         out.append((-value if sign else value, bool(percent)))
     return out
