@@ -39,6 +39,7 @@ __all__ = [
     "check_citation",
     "check_citations",
     "SCALE_WORDS",
+    "UNITS",
     "numeric_claims",
 ]
 
@@ -412,14 +413,47 @@ _NUMBER = re.compile(
 )
 
 
-def numeric_claims(text: str) -> list[tuple[Decimal, bool]]:
+#: Units a number may carry, as ``name -> factor`` into the base unit of the unit's family (length in
+#: metres, mass in grams, time in seconds, volume in litres), so ``5 km`` and ``5,000 m`` state the same
+#: number. A bare ``s``, ``l`` or ``in`` is left out on purpose (plural suffix, a letter, a preposition).
+#: Temperature is not here: it needs an offset, not a factor. The families share one value space, so
+#: ``5 kg`` and ``5000 m`` collide: the value-only match :func:`numeric_claims` feeds already allows that
+#: (``30 days`` against ``30 June``), narrowed here to numbers that carry a unit.
+UNITS: dict[str, Decimal] = {
+    **{k: Decimal(v) for k, v in {
+        "mm": "0.001", "millimetre": "0.001", "millimetres": "0.001", "millimeter": "0.001", "millimeters": "0.001",
+        "cm": "0.01", "centimetre": "0.01", "centimetres": "0.01", "centimeter": "0.01", "centimeters": "0.01",
+        "m": "1", "metre": "1", "metres": "1", "meter": "1", "meters": "1",
+        "km": "1000", "kilometre": "1000", "kilometres": "1000", "kilometer": "1000", "kilometers": "1000",
+        "inch": "0.0254", "inches": "0.0254", "ft": "0.3048", "foot": "0.3048", "feet": "0.3048",
+        "mile": "1609.344", "miles": "1609.344",
+        "mg": "0.001", "g": "1", "kg": "1000", "kilogram": "1000", "kilograms": "1000",
+        "tonne": "1000000", "tonnes": "1000000", "lb": "453.59237", "lbs": "453.59237", "oz": "28.349523125",
+        "ms": "0.001", "sec": "1", "secs": "1", "second": "1", "seconds": "1",
+        "min": "60", "mins": "60", "minute": "60", "minutes": "60",
+        "h": "3600", "hr": "3600", "hrs": "3600", "hour": "3600", "hours": "3600",
+        "day": "86400", "days": "86400", "week": "604800", "weeks": "604800",
+        "ml": "0.001", "litre": "1", "litres": "1", "liter": "1", "liters": "1",
+    }.items()},
+}
+
+#: A unit right after a number, longest names first so ``min`` is not read as ``m`` and ``in``.
+_UNIT_AFTER = re.compile(
+    r"\s?(" + "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True)) + r")\b(?![-\w])", re.IGNORECASE
+)
+
+
+def numeric_claims(
+    text: str, *, units: Mapping[str, Decimal] | None = UNITS
+) -> list[tuple[Decimal, bool]]:
     """The numbers ``text`` states, as ``(value, is_percent)``: separators and trailing zeros do not matter.
 
     ``30 June 2029`` states 30 and 2029; ``4.0`` is 4; ``1,200`` is 1200; ``-5`` is negative; ``12%``,
     ``12 percent`` and ``12 per cent`` are 12 as a percentage (not the bare 12). A scale word multiplies
-    (:data:`SCALE_WORDS`): ``1.5 million`` is ``1,500,000``. A number inside a word or name
-    (``COVID-19``, ``Q3``), a version (``v1.2.3``) and an ordinal (``1st``) are not claims. No unit
-    conversion: regex only, no model.
+    (:data:`SCALE_WORDS`): ``1.5 million`` is ``1,500,000``. A unit converts into its family's base unit
+    (``units``, default :data:`UNITS`; ``None`` reads the bare number): ``5 km`` is ``5000`` (metres), so
+    ``5,000 m`` supports it, and ``2 hours`` is ``7200`` (seconds). A number inside a word or name
+    (``COVID-19``, ``Q3``), a version (``v1.2.3``) and an ordinal (``1st``) are not claims. Regex only, no model.
 
     >>> numeric_claims("grew 1,200 units, 4.0 stars and 12 percent")
     [(Decimal('1200'), False), (Decimal('4'), False), (Decimal('12'), True)]
@@ -428,12 +462,21 @@ def numeric_claims(text: str) -> list[tuple[Decimal, bool]]:
     >>> numeric_claims("1.5 million users, 2bn, 3k and 4 thousand") == [
     ...     (Decimal(v), False) for v in (1500000, 2000000000, 3000, 4000)]
     True
+    >>> numeric_claims("5 km") == numeric_claims("5,000 m") == [(Decimal(5000), False)]
+    True
+    >>> numeric_claims("2 hours") == numeric_claims("120 minutes") == [(Decimal(7200), False)]
+    True
+    >>> numeric_claims("5 km", units=None)
+    [(Decimal('5'), False)]
     """
     out = []
-    for sign, whole, frac, word, short, percent in _NUMBER.findall(text):
+    for match in _NUMBER.finditer(text):
+        sign, whole, frac, word, short, percent = match.groups(default="")
         value = Decimal(whole.replace(",", "") + frac)
-        scale = SCALE_WORDS.get((word or short).lower(), 1)
-        value = value * scale
+        value = value * SCALE_WORDS.get((word or short).lower(), 1)
+        if units and not percent and (unit := _UNIT_AFTER.match(text, match.end())):
+            factor = units.get(unit.group(1).lower())
+            value = value * factor if factor is not None else value
         value = Decimal(int(value)) if value == value.to_integral_value() else value.normalize()
         out.append((-value if sign else value, bool(percent)))
     return out

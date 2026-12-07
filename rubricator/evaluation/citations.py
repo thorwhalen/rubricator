@@ -171,7 +171,7 @@ def _numeric_support(fixture: Fixture, produced: Mapping[str, Any]) -> float | N
 
     A design limit, stated: a number is supported when its value occurs anywhere in the cell's verified
     quotes, not at the same place or the same number of times, so "30 days" is supported by a quote saying
-    "30 June". Numbers in names or ordinals are not claims (:func:`~rubricator.tools.citations.numeric_claims`),
+    "30 June" (unless it carries a unit: "30 days" is 2,592,000 seconds, see ``UNITS``). Numbers in names or ordinals are not claims (:func:`~rubricator.tools.citations.numeric_claims`),
     and one the agent derives itself ("3 sources agree") is unsupported, which is what a 1.0 gate on
     fixtures whose justifications state only quoted numbers asks for.
     """
@@ -189,7 +189,7 @@ CITATION_TIER1 = (
            description="Share of cited text spans with a quote whose target is a source of the fixture. Gate: 1.0."),
     Metric("quote_verbatim_rate", version=1, tier="ci", measure=_verbatim,
            description="Share of cited text spans the deterministic ladder finds verbatim (exact or normalised). Gate: 1.0."),
-    Metric("numeric_support_rate", version=1, tier="ci", measure=_numeric_support,
+    Metric("numeric_support_rate", version=2, tier="ci", measure=_numeric_support,
            description="Share of the numbers a justification states that appear in its verbatim-found quotes. Gate: 1.0 where measured."),
 )
 

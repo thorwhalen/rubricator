@@ -239,7 +239,9 @@ Refs #93.
 
 **Added the same day (third round):** `numeric_claims` reads scale words (`thousand`, `million`, `billion`, `trillion`, `mn`, `bn`, and `k` directly after digits; `rubricator.tools.citations.SCALE_WORDS`), so `1.5 million` is supported by `1,500,000` and the reverse. `m` is not a scale (metres, minutes); unit conversion is still not done.
 
-**Not built (the issue stays open for them):** unit conversion in `numeric_claims`, `unsupported_high_confidence_rate` (its content is `confidence_inflation_rate` in the discrimination suite), the "1.0 for text sources" restriction beyond the selector test, the polarity trap the contradiction family names (a deterministic check that a quote's polarity matches the justification), the families on the real corpus (#87), a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
+**Added the same day (fourth round):** `numeric_claims` converts a number that carries a unit into the base unit of its family (`rubricator.tools.citations.UNITS`: length in metres, mass in grams, time in seconds, volume in litres), so `5 km` is supported by `5,000 m` and `2 hours` by `120 minutes`; `units=None` reads bare numbers and a mapping replaces the table. A bare `s`, `l` and `in` are not units; temperature is not converted (it needs an offset). The families share one value space, so `5 kg` and `5000 m` collide, which the value-only match already allowed (`30 days` no longer matches `30 June`, since it is now 2,592,000 seconds). `numeric_support_rate` moved to version 2.
+
+**Not built (the issue stays open for them):** `unsupported_high_confidence_rate` (its content is `confidence_inflation_rate` in the discrimination suite), the "1.0 for text sources" restriction beyond the selector test, the polarity trap the contradiction family names (a deterministic check that a quote's polarity matches the justification), the families on the real corpus (#87), a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
 
 Refs #89.
 
