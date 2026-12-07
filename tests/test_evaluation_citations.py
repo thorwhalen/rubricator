@@ -217,6 +217,32 @@ def test_numeric_claims_read_scale_words_as_the_number_they_stand_for() -> None:
     assert numeric_claims("5 k, 3 m wide, 2 millionaires") == [(Decimal(5), False), (Decimal(3), False), (Decimal(2), False)]  # bare numbers, not scales
 
 
+def test_numeric_claims_convert_units_into_the_base_unit_of_their_family() -> None:
+    from decimal import Decimal
+
+    from rubricator.tools.citations import numeric_claims
+
+    d = Decimal
+    assert numeric_claims("5 km, 5,000 m and 5000 metres") == [(d(5000), False)] * 3
+    assert numeric_claims("2 hours, 120 minutes and 7200 seconds") == [(d(7200), False)] * 3
+    assert numeric_claims("1 mile, 2.5 kg, 250 ml") == [(d("1609.344"), False), (d(2500), False), (d("0.25"), False)]
+    assert numeric_claims("1.5 million km") == [(d(1500000000), False)]  # scale first, then unit
+    assert numeric_claims("30 days") != numeric_claims("30 June")
+    assert numeric_claims("5 km", units=None) == [(d(5), False)]
+    assert numeric_claims("5 km", units={"km": d(7)}) == [(d(35), False)]  # the table is a seam
+    # a unit-like word that is not one stays a bare number
+    assert numeric_claims("5 minimum, 3 in the box, 4 kms away, 12% m") == [(d(5), False), (d(3), False), (d(4), False), (d(12), True)]
+    assert numeric_claims("3-km walk") == [(d(3), False)]
+
+
+def test_a_distance_in_other_units_is_supported_and_a_wrong_one_is_not() -> None:
+    refs = [_ref("the route is 5,000 m long")]
+    base = _fixture(_cell("a", refs, justification="The route is 5 km long"), _cell("b", refs, justification="The route is 6 km long"))
+    fx = Fixture(id="f", family="k", sources={"doc.txt": b"Here the route is 5,000 m long."}, meta={}, digest="d", expected=base.expected)
+    value, _ = _value(fx, citation_suite(), "numeric_support_rate")
+    assert value == 1 / 2
+
+
 def test_a_number_written_with_a_scale_word_is_supported_by_its_digits_and_the_reverse() -> None:
     source = "Alpha has 1,500,000 users and 2 million seats."
     refs = [_ref("1,500,000 users and 2 million seats")]

@@ -7,6 +7,14 @@ the same label are measuring different things, and the failure mode is silent.
 
 ---
 
+## 2026-12-07 — `numeric_support_rate` converts units (version 2)
+
+`numeric_claims` reads a number followed by a unit as the base unit of its family ([#89](https://github.com/thorwhalen/rubricator/issues/89)): `5 km` is `5000` (metres), `2 hours` is `7200` (seconds).
+
+**The boundary.** A report at `numeric_support_rate` version 1 and one at version 2 are not the same quantity when a justification or a quote carries a unit: `5 km` against `5,000 m` was unsupported and is now supported, and `30 days` against `30 June` was supported and is now not. Without units nothing moved.
+
+---
+
 ## 2026-11-22 — The rescore-criterion evaluation set is twelve scenarios, built for the connector
 
 `docs/evaluation/rescore-criterion/scenarios.json` changed with `rescore-criterion` v2 ([#294](https://github.com/thorwhalen/rubricator/issues/294)): every packet now carries the `measures_rescore_context` read, no scenario but r8 hands the subject a round, r7 no longer pre-supplies a refusal, r8 is a harness-round re-score instead of an ask, and r9 to r12 are new.
