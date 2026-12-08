@@ -1,9 +1,9 @@
 ---
 id: score-cell
-version: 7
+version: 8
 stage: 5
 title: Score one cell
-updated: 2026-12-05
+updated: 2026-12-08
 missing-codes:
   - not-applicable
   - not-assessed
@@ -12,6 +12,7 @@ missing-codes:
   - indeterminate
   - withheld
 changelog:
+  - 8 (2026-12-08) — `confidence` goes inside the cell, where the stored assertion has its slot (comparanda schema v2, `measures_write` takes it since #126; #320). The emission is one object with the single key `cell`. A scored cell carries `confidence`, a blank none, and the key sits after `dependsOn` and before the value, so the evidence is graded before the level is chosen. How confidence is graded did not change. Hypothesis: the emitted cell is written with no repair on every example and every scored cell carries `confidence` inside it (not beside it, not on a blank), while the confidence chosen, dependence caught and refusal to guess hold at the earlier figures. Not yet measured with a model: the evaluation re-run is a paid call.
   - 7 (2026-12-05) — `dependsOn` goes inside the cell, where the stored assertion has its slot (comparanda schema v3, `measures_write` takes it since #170; #313). The emission is the cell and, beside it, only `confidence` (its slot is #126). A scored cell always carries `dependsOn`, `[]` when none; a blank carries none, because a blank asks no preference question and the tool refuses one. The key sits after the evidence and before the value, so the dependence is declared from what was cited and before the level is chosen. Nothing about when to name a criterion changed. Hypothesis: the emitted cell is written with no repair on every example and every scored cell carries `dependsOn` inside it (not beside it, not on a blank), while dependence caught and refusal to guess hold at the v5 and v6 figures (2/2 and 4/4 in both models). Not yet measured with a model: the evaluation re-run is a paid call, queued with the owner's paid-run approvals.
   - 6 (2026-10-30) — A sweep keeps its round number whatever it does with the prior (#279). The rule "take the next unused number" when the tool refuses for the other answer to `prior` is gone: the tools key a round by (number, prior), so cells scored with the earlier score in view and cells scored without it are two entries of one number. The only refusal left is a second draw of one cell in one round
   - 5 (2026-10-20) — A score cites at least one span with stance `supports`, the one the level rests on; `qualifies`, `contradicts` and `context` cannot carry a score alone, and a span that ties this criterion to another supports the level it was placed from while the tie goes in `dependsOn` (#208). Hypothesis: on the dependence cells (c7, c10) Sonnet stops citing its one span as `qualifies`, so the write it emits is accepted with no repair (12/12 in both models), with refusal to guess and dependence caught unchanged.
@@ -264,23 +265,22 @@ A blank is a draw too, when someone looked: write it through `measures_write` as
 
 ## What to emit
 
-One object, with two keys, in this order:
+One object, with one key:
 
 - `cell` — the measure, in exactly the shape the analysis stores it. Nothing more goes into it: a
   key the stored cell has no slot for is refused, and the whole write with it. `dependsOn` is one of
   its keys, the ids of the criteria this cell turns on, from the section above. On a scored cell it
-  is always present, `[]` when there were none; a blank has none.
-- `confidence` — for a score, `high`, `medium` or `low`, graded as above. Omitted for a blank: a
-  blank's uncertainty is its code.
+  is always present, `[]` when there were none; a blank has none. `confidence` is another: for a
+  score, `high`, `medium` or `low`, graded as above; omitted for a blank, whose uncertainty is its
+  code.
 
-`confidence` sits **beside** the cell, not inside it, because the stored cell has no field for it yet.
-Do not move it into the justification or the note to get it stored: a confidence written into prose
-cannot be counted, and a reader cannot tell it from a source's words. The one thing about confidence
-that does go into the justification is the downgrade reason, in the fixed form above, because it is
-a fact about the evidence rather than a grade of it.
+`confidence` is a field of the cell: nothing sits beside `cell`, and a grade is never written into
+the justification or the note, where it cannot be counted and a reader cannot tell it from a
+source's words. The one thing about confidence that does go into the justification is the downgrade
+reason, in the fixed form above, because it is a fact about the evidence rather than a grade of it.
 
 Inside `cell`, the reasoning comes before the value. Emit the keys in the order below: the
-justification and the evidence are written first, then `dependsOn` on a score, and the value or the blank last, so the value is
+justification and the evidence are written first, then `dependsOn` and `confidence` on a score, and the value or the blank last, so the value is
 generated from what you cited rather than the citations being chosen to fit the value.
 
 For a score, `cell` carries:
@@ -296,6 +296,7 @@ For a score, `cell` carries:
   exactly as they appear
 - `dependsOn` — the ids of the criteria this cell turns on (`[]` when none), after the evidence and
   before the value
+- `confidence` — `high`, `medium` or `low`, after `dependsOn` and before the value
 - `value` — the level, from the criterion's own scale, as a number: `4`, not `"4"`
 
 **A score cites at least one span with stance `supports`: the span the level rests on.** `qualifies`
@@ -325,7 +326,7 @@ For a blank, `cell` carries:
   `not-assessed` and `deferred`, why nothing was
 
 A cell has `value` or `missing`, never both and never neither. Every blank has a `note`; every score
-has at least one span; no two spans in one cell share an id. Emit the three-key object exactly as
+has at least one span; no two spans in one cell share an id. Emit the one-key object exactly as
 described — no further wrapper around it, and no keys added to it or to the cell.
 
 Worked, on the invented vendor comparison above, criterion `support-window`, alternative
@@ -350,9 +351,9 @@ A score:
       }
     ],
     "dependsOn": [],
+    "confidence": "high",
     "value": 5
-  },
-  "confidence": "high"
+  }
 }
 ```
 

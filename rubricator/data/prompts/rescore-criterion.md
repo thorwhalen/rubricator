@@ -1,9 +1,9 @@
 ---
 id: rescore-criterion
-version: 3
+version: 4
 stage: 5
 title: Re-score one criterion against new evidence
-updated: 2026-12-05
+updated: 2026-12-08
 missing-codes:
   - not-evidenced
   - indeterminate
@@ -11,6 +11,7 @@ missing-codes:
   - not-assessed
   - deferred
 changelog:
+  - 4 (2026-12-08) — Follows `score-cell` v8: `confidence` is a key of the cell, nothing sits beside it (#320). No other rule changed. Not yet measured with a model: the evaluation re-run is a paid call.
   - 3 (2026-12-05) — Follows `score-cell` v7: `dependsOn` is a key of the cell, only `confidence` stays beside it (#313). No other rule changed. Not yet measured with a model: the evaluation re-run is a paid call, queued with the owner's paid-run approvals.
   - 2 (2026-11-22) — The id to replace, the round and the writer come from one value-free read, `measures_rescore_context` (#294), instead of the default id, a refusal, and a question to the user. Per cell it names every live claim's id, contributor and author, marked `yours` for the writer named, and per writer its latest round, and never a value: the claim to supersede is yours in that cell, the round is the writer's latest plus one unless a harness or the user gives one, the writer is the one given or, when none is, the single writer holding the claims in scope; two live claims of yours in a cell, or only another writer's claims there, go to the user with what each answer leads to, and a round never recorded is asked for. The refusal-driven recovery is gone; any refusal still stops that cell, and an unreadable stored file stops the pass. Revised once before landing, after an adversarial review found that filtering the read by contributor hid another writer's claim, that personas shared their principal's rounds, that a per-claim round leaked a settled blank, and that the connector still asked for the contributor. Hypothesis: in the connector, where no harness gives the round, v1 asked on almost every re-score; v2 writes with the right round and the right `supersedes` without asking, and asks only where the read shows a choice that is the user's (several live claims of one scorer, or another contributor's claim). A second draft dropped v1's one-call-per-cell rule, and both models batched cells; v2 restores it. Two re-reviews found that adopting the sole writer from the read could write as a person or as another agent: v2 adopts a writer without asking only when it is an agent whose recorded model is yours, re-reads naming it, never writes as a person, and takes `yours` as the principal unless an author is named. Measured on twelve constructed scenarios (docs/evaluation/rescore-criterion/): v2 Sonnet full marks; v2 Haiku full marks but r7, where it ignored the read and the verb refused the write; v1 7/12 action right in both models (it asks for the round).
   - 1 (2026-11-02) — First version (#129). Re-scores one existing criterion, for the alternatives the user names or all of them, after the evidence changed. The earlier scores are withheld from the re-scoring generation by default, so the new level is not anchored on the old one: the prompt names the reads that would show them, reads instead only what carries no earlier value (`analysis_get` criteria and outstanding views), and says that an earlier score already in the conversation makes the pass shown whatever the model now does. The earlier claim is replaced through `measures_write` with `supersedes`, never written beside it, and its id is found without reading it, from the tools' default id and their refusals, which name an owner or a successor and never a value. Evidence is a fresh retrieval over the corpus as it now stands, not the new documents alone. Every per-cell rule is `score-cell`'s. Revised twice before landing, after two adversarial reviews: the round number is asked for rather than counted (a counted number the tools accept on a never-drawn cell files the re-score under the wrong sweep), any `supersedes` refusal other than "already replaced by" now stops that cell and goes to the user instead of writing beside the earlier claim, the value-free views are said to carry counts that must not be worked back from, and a cell whose retrieval could not run is written nothing (a second review found that writing it `not-assessed` with `supersedes` discarded a live score for a tool failure); the contributor id is asked for when not given, like the round. Hypothesis: without it a model re-reads the earlier scores to "update" them (a shown prior, recorded as withheld), retrieves from the new document only, writes the new claim beside the old one, or routes a blank through `measures_mark_missing`, which cannot replace a claim (measured: with `score-cell` alone, neither model named the claim a re-score replaces, and both wrote on a request that changed the criterion's anchors); with it, each re-scored cell is one accepted write that names the claim it replaces and states the prior truthfully. Measured on eight constructed scenarios (docs/evaluation/rescore-criterion/): v1 full marks in Sonnet and Haiku on every metric.
@@ -133,8 +134,8 @@ writers', or nobody's, ask who you are writing as.
 When they are several writers', or there are none, ask: a claim written under an invented id is
 never caught. Set `expected_criteria_version` to the `criteriaVersion` you read. The cell is the one
 `score-cell` emits, plus `supersedes`, for the `score` measure unless the analysis names another
-(the read has one row per measure: use the row of the measure you write). `dependsOn` is a key of the cell and
-`confidence` stays beside it, as `score-cell` says. A blank is a cell with `missing`, written the same
+(the read has one row per measure: use the row of the measure you write). `dependsOn` and
+`confidence` are keys of the cell, as `score-cell` says. A blank is a cell with `missing`, written the same
 way: `measures_mark_missing` cannot replace a claim, so it is never used here. **One
 `measures_write` call per cell**, each with its own `supersedes`: a call that carries several cells
 is refused or accepted as a whole, and a refusal about one cell must not decide the others.
