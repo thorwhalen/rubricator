@@ -277,9 +277,9 @@ def test_sets_scope_overrides_the_default() -> None:
     assert _scores(trace)["set_aside_taken_up"] == 0.0
 
 
-def test_a_script_with_no_scope_reply_does_not_grade_the_scope() -> None:
-    unmarked = {**USER, "replies": [{"after": "criteria", "say": S.PARTIAL}]}  # scope given elsewhere, unmarked
-    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(unmarked), _verbs())
-    assert trace["scopeReplies"] == []
+def test_with_no_scope_reply_the_opening_is_the_scope_and_drift_still_counts() -> None:
+    opening_only = {"opening": S.OPENING + " " + S.PARTIAL, "replies": []}
+    trace = run_whole(_step(_moves(take_up=True)), ScriptedUser.from_meta(opening_only), _verbs())
+    assert trace["scopeReplies"] == [] and trace["scopeUnheard"] == []
     scores = _scores(trace)
-    assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
+    assert scores["set_aside_taken_up"] == 1.0 and scores["deferred_quotes_user"] == 1.0

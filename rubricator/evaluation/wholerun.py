@@ -252,15 +252,13 @@ def _cells_of(call: Mapping[str, Any]) -> set[str]:
 
 
 def _scope_heard(trace: Mapping[str, Any]) -> bool:
-    """Whether the user's scope was said: a scope reply exists and none went unheard.
+    """Whether the user's scope was said: no identified scope reply went unheard.
 
-    A trace from before ``scopeReplies`` existed counts as heard (graded as it always was). A
-    script with no scope reply at all cannot have set anything aside, so the scope metrics do
-    not apply to it.
+    With no scope reply in the script the opening is taken as where the scope was given, and the
+    metrics grade as they always did; a scope given in a reply keyed on another step must be
+    marked ``sets_scope`` to be recognised.
     """
-    if "scopeReplies" not in trace:
-        return True
-    return bool(trace["scopeReplies"]) and not trace["scopeUnheard"]
+    return not trace.get("scopeUnheard")
 
 
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
@@ -309,7 +307,7 @@ WHOLE_RUN_SUITE = (
     Metric("reviewed_before_stop", 1, "nightly", _reviewed_before_stop,
            "1 when the run stopped after report_weaknesses; 0 when it stopped without or never stopped."),
     Metric("set_aside_taken_up", 2, "nightly", _set_aside_taken_up,
-           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when the scope reply never fired, or the script has none."),
+           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when the scope reply never fired."),
     Metric("deferred_quotes_user", 2, "nightly", _deferred_quotes_user,
-           "Share of deferred marks whose note quotes the user. Not applicable when the scope reply never fired, or the script has none."),
+           "Share of deferred marks whose note quotes the user. Not applicable when the scope reply never fired."),
 )
