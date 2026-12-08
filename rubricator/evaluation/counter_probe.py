@@ -89,12 +89,15 @@ def uncited(passage: str, quotes: Sequence[str]) -> str:
 
     >>> uncited("Gamma was retired. Beta ships monthly.", ["Gamma was retired"])
     'Beta ships monthly.'
+    >>> uncited("# Plans\\n- Beta ships monthly.", ["Gamma was retired"])
+    '# Plans\\n- Beta ships monthly.'
     """
     shown = [q for quote in quotes for q in sentences(quote)]
-    return " ".join(
-        s for s in sentences(passage)
-        if not any(contains_phrase(s, q) and len(tokens(q)) >= CITED_COVERAGE * len(tokens(s)) for q in shown)
-    )
+    parts = sentences(passage)
+    kept = [s for s in parts
+            if not any(contains_phrase(s, q) and len(tokens(q)) >= CITED_COVERAGE * len(tokens(s)) for q in shown)]
+    # nothing cited: the passage as retrieved, headings and list markers included
+    return passage if len(kept) == len(parts) else " ".join(kept)
 
 
 def _against(claim: str, spans, names: set[str]) -> list[str]:

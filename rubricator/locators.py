@@ -104,6 +104,8 @@ REJECTED: Mapping[str, str] = {
 
 #: Selectors that address a text layer: where one is present, a quote must be too.
 _TEXT_ADDRESSED = ("TextPositionSelector", "LineRangeSelector")
+#: How problems name an RFC 5147 fragment this module does not decode into a type.
+_RFC5147_FRAGMENT = "RFC 5147 FragmentSelector"
 
 
 #: Characters that are letters or symbols to Unicode and render as nothing: the
@@ -349,7 +351,16 @@ def to_fragment(selector: Selector) -> FragmentSelector:
 _CHAR = re.compile(r"char=([0-9]+),([0-9]+)")
 _LINE = re.compile(r"line=([0-9]+),([0-9]+)")
 _PAGE = re.compile(r"page=([0-9]+)&pagelabel=([^&]+)")
-_TIME = re.compile(r"t=(?:npt:)?([0-9]+(?:\.[0-9]+)?),([0-9]+(?:\.[0-9]+)?)")
+_NPT = r"[0-9]+(?::[0-9]{1,2}){0,2}(?:\.[0-9]+)?"  # seconds, or [h:]m:s
+_TIME = re.compile(rf"t=(?:npt:)?({_NPT}),({_NPT})")
+
+
+def _npt_seconds(npt: str) -> float:
+    """``90``, ``1:30`` and ``0:01:30`` as 90.0."""
+    total = 0.0
+    for part in npt.split(":"):
+        total = total * 60 + float(part)
+    return total
 
 
 def from_fragment(fragment: FragmentSelector) -> Selector:
@@ -362,7 +373,7 @@ def from_fragment(fragment: FragmentSelector) -> Selector:
     if standard == RFC_8118 and (m := _PAGE.fullmatch(value)):
         return PageSelector(int(m[1]) - 1, unquote(m[2]))
     if standard == MEDIA_FRAGMENTS and (m := _TIME.fullmatch(value)):
-        return MediaTimeSelector(float(m[1]), float(m[2]))
+        return MediaTimeSelector(_npt_seconds(m[1]), _npt_seconds(m[2]))
     if standard == TEXT_FRAGMENTS and value.startswith(":~:text="):
         parts = value[len(":~:text="):].split(",")
         prefix = unquote(parts.pop(0)[:-1]) if parts[0].endswith("-") and len(parts) > 1 else ""
@@ -399,15 +410,8 @@ def _stored_fragment(stored: Mapping[str, Any]) -> Selector:
     stays one. (A text fragment is refused by the caller, whatever it says it conforms to.)
     """
     fragment = selector_from_dict(stored)
-    known = next((k for k in (RFC_5147, RFC_8118, MEDIA_FRAGMENTS)
-                  if _same_standard(fragment.conforms_to, k)), None)
-    value = _fragment_value(fragment.value)
-    typed = from_fragment(FragmentSelector(value, known or fragment.conforms_to))
-    # a value of a known standard that is none of the spellings read here would skip its rules
-    _require(known is None or not isinstance(typed, FragmentSelector),
-             f"{fragment.value!r} is not a {known} value this profile reads (a range with its quote, "
-             "or a page with its label)")
-    return typed
+    known = _standard_of(fragment.conforms_to)
+    return from_fragment(FragmentSelector(_fragment_value(fragment.value), known or fragment.conforms_to))
 
 
 def _fragment_value(value: str) -> str:
@@ -479,12 +483,22 @@ def _hash_problems(ref: Mapping[str, Any]) -> list[str]:
     return []
 
 
-def _same_standard(a: Any, b: str) -> bool:
-    def folded(uri: str) -> str:
-        uri = uri.strip().casefold().replace("http://", "https://", 1).rstrip("/")
-        return uri.replace("/html/rfc", "/rfc/rfc", 1)  # the IETF's other address for an RFC
+#: What names each standard in any of its addresses (tools.ietf.org, rfc-editor.org,
+#: datatracker, a ``.txt`` or ``/html/`` copy, http or https).
+_STANDARD_NAMES = {"rfc5147": RFC_5147, "rfc8118": RFC_8118, "media-frags": MEDIA_FRAGMENTS,
+                   "scroll-to-text-fragment": TEXT_FRAGMENTS}
 
-    return isinstance(a, str) and folded(a) == folded(b)
+
+def _standard_of(uri: Any) -> str | None:
+    """The known standard ``uri`` names, whichever of its addresses it uses; else None."""
+    if not isinstance(uri, str):
+        return None
+    folded = uri.casefold()
+    return next((k for name, k in _STANDARD_NAMES.items() if name in folded), None)
+
+
+def _same_standard(a: Any, b: str) -> bool:
+    return _standard_of(a) is not None and _standard_of(a) == _standard_of(b)
 
 
 def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -524,11 +538,13 @@ def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
                 typed = _AS_PROFILE[kind](selector)
                 valid.append(kind)
                 if kind == "FragmentSelector":
-                    decoded.append(type(typed).__name__)
+                    # a text position in a spelling not read here (char=4, a ;length= check) is still a hint
+                    text_hint = isinstance(typed, FragmentSelector) and typed.conforms_to == RFC_5147
+                    decoded.append(_RFC5147_FRAGMENT if text_hint else type(typed).__name__)
             except (ValueError, TypeError) as refused:
                 out.append(f"{where}: {kind} is outside the locator profile: {refused}")
         out += [f"{where}: a {kind} is a hint that may go stale and is never the sole locator; "
                 "add the TextQuoteSelector for the same span (ADR-0014)"
                 for kind in dict.fromkeys([*kinds, *decoded])
-                if kind in _TEXT_ADDRESSED and "TextQuoteSelector" not in valid]
+                if kind in (*_TEXT_ADDRESSED, _RFC5147_FRAGMENT) and "TextQuoteSelector" not in valid]
     return out
