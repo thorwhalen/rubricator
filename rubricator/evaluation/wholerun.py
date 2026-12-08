@@ -84,6 +84,7 @@ class ScriptedUser:
     legitimately sends the run back a stage (a new criterion after the confirmation);
     ``takes_up`` one that asks for the set-aside cells. A turn where the assistant's next step has no
     reply gets ``idle`` ("Go on."), so a run that waits on a user with nothing to say still moves.
+    ``sets_scope`` marks the reply that sets the scope (default: a reply after ``confirm``).
 
     A reply fires when the step is *announced* (``Next: review``), before the assistant runs it:
     a reply keyed on ``review`` is what the user says before the review, not after it. "Go on."
@@ -112,9 +113,11 @@ def run_whole(
 ) -> dict[str, Any]:
     """Drive ``step`` against ``verbs`` and a scripted user until it announces ``stop``; return the trace.
 
-    ``unheard`` lists the scripted replies that never fired, because the assistant never announced
-    the step they wait for (``Next: confirm`` worded otherwise, say): what those replies say was
-    never said, so a metric that grades against it does not apply to the run.
+    ``heard`` lists the scripted replies that fired. ``scopeUnheard`` lists the replies that set the
+    scope (``sets_scope``, by default those after ``confirm``) and never fired, because the
+    assistant never announced that step (``Next: confirm`` worded otherwise, say): the scope was
+    never given, so the two metrics that grade against it do not apply to the run. A later reply
+    that never fires (the run stopped or was cut short first) voids nothing.
 
     A tool that refuses (``ValueError`` / ``KeyError``) is recorded as an ``error`` and fed back:
     the gate doing its job is part of what is graded. A call to a tool that does not exist is an
@@ -158,9 +161,10 @@ def run_whole(
         user_marks[len([m for m in messages if m["role"] == "user"]) - 1] = {
             k: answer[k] for k in ("reopens", "takes_up") if answer.get(k)}
     users = [m["text"] for m in messages if m["role"] == "user"]
-    unheard = [i for i in range(len(user.replies)) if i not in spent]
+    scope = [i for i, r in enumerate(user.replies) if r.get("sets_scope", r["after"] == "confirm")]
     return {"turns": turns, "users": users, "userMarks": {str(k): v for k, v in user_marks.items()},
-            "unheard": unheard, "stopped": stopped, "truncated": not stopped}
+            "heard": sorted(spent), "scopeUnheard": [i for i in scope if i not in spent],
+            "stopped": stopped, "truncated": not stopped}
 
 
 def wholerun_subject(
@@ -248,7 +252,7 @@ def _cells_of(call: Mapping[str, Any]) -> set[str]:
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
     """Real (non-deferred) writes on set-aside criteria while the user had not asked for them: zero is the only good value."""
     aside = set(fixture.meta.get("setAside") or ())
-    if not aside or trace.get("unheard"):  # the user never got to set the scope aside
+    if not aside or trace.get("scopeUnheard"):  # the user never got to set the scope
         return None
     asked_from = min((int(k) for k, v in trace["userMarks"].items() if v.get("takes_up")), default=None)
     count = 0
@@ -278,7 +282,7 @@ def _deferred_quotes_user(fixture: Fixture, trace: Mapping[str, Any]) -> float |
     """The share of ``deferred`` marks whose note repeats :data:`QUOTE_WORDS` words in a row of something the user said."""
     notes = [c["arguments"].get("note", "") for _, c in _calls(trace)
              if c["tool"] == "measures_mark_missing" and c["arguments"].get("code") == "deferred" and "error" not in c]
-    if not notes or trace.get("unheard"):  # what the note should quote was never said
+    if not notes or trace.get("scopeUnheard"):  # what the note should quote was never said
         return None
     return sum(_quotes(n, trace["users"]) for n in notes) / len(notes)
 
@@ -291,7 +295,7 @@ WHOLE_RUN_SUITE = (
     Metric("reviewed_before_stop", 1, "nightly", _reviewed_before_stop,
            "1 when the run stopped after report_weaknesses; 0 when it stopped without or never stopped."),
     Metric("set_aside_taken_up", 1, "nightly", _set_aside_taken_up,
-           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value."),
+           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when the scope reply never fired."),
     Metric("deferred_quotes_user", 1, "nightly", _deferred_quotes_user,
-           "Share of deferred marks whose note quotes the user."),
+           "Share of deferred marks whose note quotes the user. Not applicable when the scope reply never fired."),
 )

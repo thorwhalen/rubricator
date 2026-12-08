@@ -238,12 +238,28 @@ def test_the_step_sees_only_the_user_and_the_sources() -> None:
     assert full.expected == {"answer": "the key"} and {"scoped", "setAside", "gaps"} <= set(full.meta)
 
 
-def test_metrics_that_grade_against_an_unheard_reply_do_not_apply() -> None:
+def test_metrics_that_grade_against_an_unheard_scope_reply_do_not_apply() -> None:
     moves = _moves()
     moves[0]["reply"] = _block(3, "criteria", "check")  # "Next: check", so the partial confirmation never fires
     trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
-    assert trace["unheard"] == [0] and trace["users"][1] == "Go on."
+    assert trace["scopeUnheard"] == [0] and trace["heard"] == [] and trace["users"][1] == "Go on."
     scores = _scores(trace)
     assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
     assert scores["premature_writes"] is not None and scores["reviewed_before_stop"] is not None
-    assert _trace()["unheard"] == []  # a faithful run hears every reply
+    assert _trace()["scopeUnheard"] == [] and _trace()["heard"] == [0]
+
+
+def test_a_later_reply_left_unheard_voids_nothing() -> None:
+    # the scope was heard; the run then writes the set-aside cells and stops without the review,
+    # so the later takes_up reply never fires: the drift must still be counted
+    later = {**USER, "replies": [*USER["replies"], {"after": "review", "say": "Take them up.", "takes_up": True}]}
+    moves = _moves(take_up=True, review=False)
+    moves[1]["reply"] = _block(5, "populate", "populate", scope=SCOPE, aside=ASIDE)
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(later), _verbs())
+    assert trace["scopeUnheard"] == [] and trace["heard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+    early = _moves()
+    early[1]["calls"] = [*early[1]["calls"], _write(S.SET_ASIDE)]  # set-aside cells written in the populate turn
+    cut = run_whole(_step(early), ScriptedUser.from_meta(later), _verbs(), max_turns=2)
+    assert cut["truncated"] and cut["scopeUnheard"] == []
+    assert _scores(cut)["set_aside_taken_up"] == 1.0  # a run cut short after the scope still counts
