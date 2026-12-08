@@ -129,7 +129,7 @@ Refs #126, #258.
 
 ### 2026-12-05 — requests 23 and 24: page and fragment selectors, and the agent-produced marker on a rendition
 
-- **Deciders:** Thor Whalen ("For the decisions: use recommended", owner, 2026-12-04; requests only, no schema is built here)
+- **Deciders:** Thor Whalen (2026-12-04, taken as recommended; requests only, no schema is built here)
 
 | # | Request | Blocking |
 |---|---|---|

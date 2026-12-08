@@ -179,7 +179,7 @@ now, and it agrees with the default the flag would inherit from `broader: not-as
 
 - **Status:** accepted
 - **Date:** 2026-12-05
-- **Deciders:** adopted as recommended on 2026-10-12 by a worker session under the owner's delegation, with the owner free to overrule in #138; confirmed as recommended by the owner on 2026-12-04 ("For the decisions: use recommended")
+- **Deciders:** adopted as recommended on 2026-10-12 by a worker session under the owner's delegation, with the owner free to overrule in #138; confirmed as recommended by the maintainer on 2026-12-04
 
 Four questions were left open in the two 2026-10-12 amendments above. They are decided, each as recommended, and the code already behaves this way:
 

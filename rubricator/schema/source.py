@@ -21,6 +21,7 @@ somewhere a caller can read it, not in a comment.
 
 from __future__ import annotations
 
+import math
 import json
 import re
 from dataclasses import dataclass, field
@@ -368,11 +369,19 @@ def declared_version(document: Any) -> int | None:
 
     >>> declared_version({"schemaVersion": 1.0}), declared_version({"schemaVersion": True})
     (1, None)
+    >>> declared_version({"schemaVersion": float("inf")}), declared_version({"schemaVersion": float("nan")})
+    (None, None)
+    >>> declared_version({"schemaVersion": 10**400}) == 10**400
+    True
     """
     value = document.get("schemaVersion") if isinstance(document, dict) else None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool):
         return None
-    return int(value) if value == int(value) else None
+    if isinstance(value, int):
+        return value  # however large: an int is never turned into a float here
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None  # Infinity and NaN parse from JSON (Python's json allows them) but are no version
 
 
 def required_version(document: dict[str, Any], *, fallback: int | None = None) -> int:
