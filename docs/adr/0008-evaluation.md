@@ -227,6 +227,8 @@ Refs #86.
 
 `paradox_audit` lists consecutive points where stability rose while discrimination fell. `ALWAYS_THREE` and `ALWAYS_BLANK` are the two degenerate baselines, and the tests assert both fail the gate and which counter-metric names each. Thresholds are keyword arguments whose defaults are guesses, to be settled on the real corpus (#87); the suite is tested on a small synthetic fixture set committed with the tests because #87 has not landed. **Not done here:** the arm is not a registered `rubricator eval` suite, because that verb replays each fixture's expected analysis and a replay passes by construction; the "the build fails" gate waits for a model-driven subject to run the arm against.
 
+**Added 2026-12-08 (#328):** the arm is now the `counter-metrics` suite: `rubricator eval --suite counter-metrics --subject module:attr`, which exits 1 on `counter_metric_failures`, and also when a degenerate baseline passes on those fixtures. It refuses to run on the replayed expected analyses. A CI step still waits for a model-driven subject and the fixture corpus (#87).
+
 Refs #93.
 
 ### 2026-12-06 — the citation metric table: what is built, and what is not (#89)

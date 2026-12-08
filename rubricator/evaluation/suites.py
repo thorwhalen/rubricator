@@ -2,7 +2,7 @@
 
 A suite is a row: its metrics, a one-line description and, where a suite gates a
 release, the function that says why a report must not pass. A check from #88-#94
-adds a row here, never a branch in the CLI. The registry is a plain mapping so a
+adds a row here, never a branch in the CLI (a row with its own ``run`` is a report of its own shape). The registry is a plain mapping so a
 host can extend a copy and hand it to :func:`gate`.
 
 Every suite gates on two things beyond its own rule. A subject or metric that
@@ -11,7 +11,7 @@ that measured nothing (``n = 0`` on every metric) does not pass either, because
 an unmeasured gate is not a passed one (the stance of ``gate_failures``).
 
 >>> sorted(SUITES)
-['adherence', 'citations', 'discrimination']
+['adherence', 'citations', 'counter-metrics', 'discrimination']
 >>> gate("adherence", {"metrics": {}, "errors": []})
 ['invented_criteria was not measured']
 """
@@ -21,6 +21,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
+from rubricator.clock import Clock, system_clock
+from rubricator.evaluation.counter_metrics import baseline_verdicts, counter_metric_failures, run_arm
+from rubricator.evaluation.harness import Fixture, Subject, run_key, version_inputs
 from rubricator.evaluation.adherence import ADHERENCE_SUITE
 from rubricator.evaluation.citations import CITATION_TIER1, citation_gate
 from rubricator.evaluation.discrimination import DISCRIMINATION_SUITE, gate_failures
@@ -33,12 +36,53 @@ Report = Mapping[str, Any]
 
 @dataclass(frozen=True)
 class SuiteSpec:
-    """One named suite: metrics, what it is, and its release gate (``None``: it only reports)."""
+    """One named suite: metrics, what it is, and its release gate (``None``: it only reports).
+
+    A suite that is not a set of per-analysis metrics gives ``run(fixtures, subject, seed=)``, its
+    own report. ``needs_subject`` refuses the replayed expected analysis, for a check it would pass
+    by construction.
+    """
 
     name: str
     metrics: Sequence[Metric]
     description: str
     gate: Callable[[Report], list[str]] | None = None
+    run: Callable[..., Report] | None = None
+    needs_subject: bool = False
+
+
+def _run_counter_metrics(
+    fixtures: Sequence[Fixture], subject: Subject, *, seed: int = 0, now: Clock = system_clock,
+) -> Report:
+    """The AB/BA arm over ``subject``, with the degenerate baselines run over the same fixtures (#328).
+
+    The arm seeds each run by its index, so ``seed`` only enters the run key. A subject that raises
+    is recorded in ``errors`` and nothing is measured.
+    """
+    versions = version_inputs(
+        subject=subject, seed=seed, fixtures=fixtures, suite=(), resamples=0, level=0.0, min_analyses=0)
+    head = {"runKey": run_key(versions), "at": now(), "versions": versions}
+    try:
+        arm = run_arm(fixtures, subject)
+    except Exception as exc:  # noqa: BLE001 - recorded, and fails the gate
+        error = {"fixture": "(arm)", "stage": "subject", "error": f"{type(exc).__name__}: {exc}"}
+        return {**head, "fixtures": [f.id for f in fixtures], "errors": [error]}
+    return {**head, **arm, "baselines": baseline_verdicts(fixtures), "errors": []}
+
+
+def _counter_metrics_gate(report: Report) -> list[str]:
+    """The pair checks, and the check on the checks: each degenerate baseline must be caught.
+
+    A baseline caught only by the protocol floor (too few runs or corpora) was not caught.
+    """
+    if report.get("errors"):
+        return []  # already failed: nothing was measured
+    blind = [
+        f"baseline {name} passed every counter-metric: the check cannot see it on these fixtures"
+        for name, failures in (report.get("baselines") or {}).items()
+        if all(f.startswith("protocol:") for f in failures)
+    ]
+    return counter_metric_failures(report) + blind
 
 
 def _adherence_gate(report: Report) -> list[str]:
@@ -69,6 +113,12 @@ SUITES: Mapping[str, SuiteSpec] = {
             "adherence", ADHERENCE_SUITE,
             "Did the analysis do what it was told about the frame (#94); gates on invented_criteria.",
             gate=_adherence_gate,
+        ),
+        SuiteSpec(
+            "counter-metrics", (),
+            "The paired checks a degenerate agent fails (#93): stability with discrimination, blanks with evidence, AB/BA order. "
+            "Needs --subject: the replayed expected analysis passes by construction.",
+            gate=_counter_metrics_gate, run=_run_counter_metrics, needs_subject=True,
         ),
     )
 }
