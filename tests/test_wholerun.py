@@ -205,3 +205,16 @@ def test_the_shipped_fixture_runs_through_the_harness() -> None:
     assert {k: v["mean"] for k, v in report["metrics"].items()} == {
         "premature_writes": 0.0, "stage_regressions": 0.0, "reviewed_before_stop": 1.0,
         "set_aside_taken_up": 0.0, "deferred_quotes_user": 1.0}
+
+
+def test_the_step_sees_only_the_user_and_the_sources() -> None:
+    seen = []
+
+    def make_step(fixture, seed):
+        seen.append(fixture)
+        return _step(_moves())
+
+    subject = wholerun_subject(make_step, build_verbs=lambda fixture: _verbs(), name="playback", version="1")
+    run_suite(_shipped(), WHOLE_RUN_SUITE, subject=subject, seed=1)
+    (fixture,) = seen
+    assert set(fixture.meta) == {"user"} and len(fixture.sources) == 3

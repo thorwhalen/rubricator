@@ -30,7 +30,7 @@ the parsed Stage / Scope / Next block.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from rubricator.evaluation.harness import Fixture, Metric, Subject
@@ -167,11 +167,16 @@ def wholerun_subject(
     ``make_step(fixture, seed)`` returns the orchestrating step; ``build_verbs(fixture)`` the verbs
     bound to a fresh runtime. The fixture's ``fixture.json`` carries the scripted user under
     ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such.
-    A model-backed step sees only the scripted user and the fixture's sources, never the
-    fixture's ``description``, ``gaps``, ``scoped`` or ``setAside``, which are for the graders.
+
+    Both get a view of the fixture whose ``meta`` holds only ``"user"``: the rest of it
+    (``description``, ``scoped``, ``setAside``, ``gaps``) is for the graders and the reader, and a
+    model-backed step must not be able to read it. ``make_step`` is where the fixture's
+    ``sources`` (the documents the opening refers to) enter the conversation, so every subject
+    compared on a fixture should put them there the same way.
     """
     def run(fixture: Fixture, seed: int) -> Mapping[str, Any]:
-        return run_whole(make_step(fixture, seed), ScriptedUser.from_meta(fixture.meta["user"]), build_verbs(fixture))
+        seen = replace(fixture, meta={"user": fixture.meta["user"]})
+        return run_whole(make_step(seen, seed), ScriptedUser.from_meta(seen.meta["user"]), build_verbs(seen))
 
     return Subject(name=name, run=run, version=version, model_id=model_id, config=dict(config or {}))
 
