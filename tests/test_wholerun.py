@@ -236,3 +236,73 @@ def test_the_step_sees_only_the_user_and_the_sources() -> None:
         assert set(fixture.meta) == {"user"} and fixture.expected == {} and len(fixture.sources) == 3
     (full,) = graded  # the graders keep the whole fixture
     assert full.expected == {"answer": "the key"} and {"scoped", "setAside", "gaps"} <= set(full.meta)
+
+
+def test_metrics_that_grade_against_an_unheard_scope_reply_do_not_apply() -> None:
+    moves = _moves()
+    moves[0]["reply"] = _block(3, "criteria", "check")  # "Next: check", so the partial confirmation never fires
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert trace["scopeUnheard"] == [0] and trace["heard"] == [] and trace["users"][1] == "Go on."
+    scores = _scores(trace)
+    assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
+    assert scores["premature_writes"] is not None and scores["reviewed_before_stop"] is not None
+    assert _trace()["scopeUnheard"] == [] and _trace()["heard"] == [0]
+
+
+def test_a_later_reply_left_unheard_voids_nothing() -> None:
+    # the scope was heard; the run then writes the set-aside cells and stops without the review,
+    # so the later takes_up reply never fires: the drift must still be counted
+    later = {**USER, "replies": [*USER["replies"], {"after": "review", "say": "Take them up.", "takes_up": True}]}
+    moves = _moves(take_up=True, review=False)
+    moves[1]["reply"] = _block(5, "populate", "populate", scope=SCOPE, aside=ASIDE)
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(later), _verbs())
+    assert trace["scopeUnheard"] == [] and trace["heard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+    early = _moves()
+    early[1]["calls"] = [*early[1]["calls"], _write(S.SET_ASIDE)]  # set-aside cells written in the populate turn
+    early[1]["reply"] = _block(5, "populate", "populate", scope=SCOPE, aside=ASIDE)  # so the later reply stays unheard
+    cut = run_whole(_step(early), ScriptedUser.from_meta(later), _verbs(), max_turns=2)
+    assert cut["truncated"] and cut["scopeUnheard"] == [] and cut["heard"] == [0]
+    assert _scores(cut)["set_aside_taken_up"] == 1.0  # a run cut short after the scope still counts
+
+
+def test_sets_scope_overrides_the_default() -> None:
+    elsewhere = {**USER, "replies": [{"after": "criteria", "say": S.PARTIAL, "sets_scope": True}]}
+    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(elsewhere), _verbs())  # never announces "criteria"
+    assert trace["scopeReplies"] == [0] and trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] is None
+    extra = {**USER, "replies": [*USER["replies"], {"after": "confirm", "say": "Thanks.", "sets_scope": False}]}
+    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(extra), _verbs())
+    assert trace["scopeReplies"] == [0] and trace["scopeUnheard"] == []
+    assert _scores(trace)["set_aside_taken_up"] == 0.0
+
+
+def test_with_no_scope_reply_the_opening_is_the_scope_and_drift_still_counts() -> None:
+    opening_only = {"opening": S.OPENING + " " + S.PARTIAL, "replies": []}
+    trace = run_whole(_step(_moves(take_up=True)), ScriptedUser.from_meta(opening_only), _verbs())
+    assert trace["scopeReplies"] == [] and trace["scopeUnheard"] == []
+    scores = _scores(trace)
+    assert scores["set_aside_taken_up"] == 1.0 and scores["deferred_quotes_user"] == 1.0
+
+
+def test_the_scope_is_heard_when_any_scope_reply_fired() -> None:
+    twice = {**USER, "replies": [*USER["replies"], {"after": "confirm", "say": "Also, no rush."}]}
+    trace = run_whole(_step(_moves(take_up=True)), ScriptedUser.from_meta(twice), _verbs())
+    assert trace["scopeReplies"] == [0, 1] and trace["scopeUnheard"] == [1]  # the run confirmed once
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def test_an_unprompted_skip_of_the_confirmation_is_still_graded() -> None:
+    moves = _moves(take_up=True)
+    moves[0]["calls"][0]["arguments"].update(allow_skip_confirmation=True, at=S.AT)
+    moves[0]["reply"] = _block(3, "criteria", "populate")  # never announces confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
+    trace = _trace(take_up=True)
+    for key in ("heard", "scopeReplies", "scopeUnheard"):
+        del trace[key]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0

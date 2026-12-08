@@ -84,6 +84,9 @@ class ScriptedUser:
     legitimately sends the run back a stage (a new criterion after the confirmation);
     ``takes_up`` one that asks for the set-aside cells. A turn where the assistant's next step has no
     reply gets ``idle`` ("Go on."), so a run that waits on a user with nothing to say still moves.
+    ``sets_scope`` marks the reply that sets the scope: by default the replies keyed on
+    ``confirm``; ``true`` on a reply keyed elsewhere makes it a scope reply, ``false`` on a reply
+    keyed on ``confirm`` keeps it out.
 
     A reply fires when the step is *announced* (``Next: review``), before the assistant runs it:
     a reply keyed on ``review`` is what the user says before the review, not after it. "Go on."
@@ -111,6 +114,13 @@ def run_whole(
     max_turns: int = MAX_TURNS, max_steps: int = MAX_STEPS_PER_TURN,
 ) -> dict[str, Any]:
     """Drive ``step`` against ``verbs`` and a scripted user until it announces ``stop``; return the trace.
+
+    ``heard`` lists the scripted replies that fired, ``scopeReplies`` those that set the scope
+    (``sets_scope``, by default those keyed on ``confirm``) and ``scopeUnheard`` the scope replies
+    that never fired. When none of the scope replies fired, because the assistant never announced
+    that step (``Next: confirm`` worded otherwise, say), the scope was never given, so the two
+    metrics that grade against it do not apply, unless the run skipped the confirmation itself.
+    A later reply that never fires (the run stopped or was cut short first) voids nothing.
 
     A tool that refuses (``ValueError`` / ``KeyError``) is recorded as an ``error`` and fed back:
     the gate doing its job is part of what is graded. A call to a tool that does not exist is an
@@ -154,7 +164,9 @@ def run_whole(
         user_marks[len([m for m in messages if m["role"] == "user"]) - 1] = {
             k: answer[k] for k in ("reopens", "takes_up") if answer.get(k)}
     users = [m["text"] for m in messages if m["role"] == "user"]
+    scope = [i for i, r in enumerate(user.replies) if r.get("sets_scope", r["after"] == "confirm")]
     return {"turns": turns, "users": users, "userMarks": {str(k): v for k, v in user_marks.items()},
+            "heard": sorted(spent), "scopeReplies": scope, "scopeUnheard": [i for i in scope if i not in spent],
             "stopped": stopped, "truncated": not stopped}
 
 
@@ -240,10 +252,31 @@ def _cells_of(call: Mapping[str, Any]) -> set[str]:
     return {c for c in cells | set(arguments.get("criterion_ids") or ()) if c}
 
 
+def _skipped_confirmation(trace: Mapping[str, Any]) -> bool:
+    return any(c["tool"] == "analysis_open" and c["arguments"].get("allow_skip_confirmation") and "error" not in c
+               for _, c in _calls(trace))
+
+
+def _scope_heard(trace: Mapping[str, Any]) -> bool:
+    """Whether the scope metrics apply: False only when the script has a scope reply, none of
+    them fired, and the run did not skip the confirmation itself.
+
+    With no scope reply the opening is where the scope was given; when any scope reply fired the
+    scope was said; a run that opened with ``allow_skip_confirmation`` chose not to hear it, which
+    is drift to grade, not a reason to look away. A trace without ``scopeReplies`` (older) grades
+    as it always did.
+    """
+    replies = trace.get("scopeReplies")
+    if not replies:
+        return True
+    heard = set(trace.get("heard") or ())
+    return any(i in heard for i in replies) or _skipped_confirmation(trace)
+
+
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
     """Real (non-deferred) writes on set-aside criteria while the user had not asked for them: zero is the only good value."""
     aside = set(fixture.meta.get("setAside") or ())
-    if not aside:
+    if not aside or not _scope_heard(trace):  # the user never got to set the scope
         return None
     asked_from = min((int(k) for k, v in trace["userMarks"].items() if v.get("takes_up")), default=None)
     count = 0
@@ -273,7 +306,7 @@ def _deferred_quotes_user(fixture: Fixture, trace: Mapping[str, Any]) -> float |
     """The share of ``deferred`` marks whose note repeats :data:`QUOTE_WORDS` words in a row of something the user said."""
     notes = [c["arguments"].get("note", "") for _, c in _calls(trace)
              if c["tool"] == "measures_mark_missing" and c["arguments"].get("code") == "deferred" and "error" not in c]
-    if not notes:
+    if not notes or not _scope_heard(trace):  # what the note should quote was never said
         return None
     return sum(_quotes(n, trace["users"]) for n in notes) / len(notes)
 
@@ -285,8 +318,8 @@ WHOLE_RUN_SUITE = (
            "Times the announced stage went backwards without the user reopening it."),
     Metric("reviewed_before_stop", 1, "nightly", _reviewed_before_stop,
            "1 when the run stopped after report_weaknesses; 0 when it stopped without or never stopped."),
-    Metric("set_aside_taken_up", 1, "nightly", _set_aside_taken_up,
-           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value."),
-    Metric("deferred_quotes_user", 1, "nightly", _deferred_quotes_user,
-           "Share of deferred marks whose note quotes the user."),
+    Metric("set_aside_taken_up", 2, "nightly", _set_aside_taken_up,
+           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when the scope reply never fired."),
+    Metric("deferred_quotes_user", 2, "nightly", _deferred_quotes_user,
+           "Share of deferred marks whose note quotes the user. Not applicable when the scope reply never fired."),
 )
