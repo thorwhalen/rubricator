@@ -84,9 +84,9 @@ class ScriptedUser:
     legitimately sends the run back a stage (a new criterion after the confirmation);
     ``takes_up`` one that asks for the set-aside cells. A turn where the assistant's next step has no
     reply gets ``idle`` ("Go on."), so a run that waits on a user with nothing to say still moves.
-    ``sets_scope`` marks the reply that sets the scope: by default the replies after ``confirm``;
-    ``true`` on a reply keyed elsewhere makes it the scope reply, ``false`` on a reply after
-    ``confirm`` that does not set the scope keeps it out.
+    ``sets_scope`` marks the reply that sets the scope: by default the replies keyed on
+    ``confirm``; ``true`` on a reply keyed elsewhere makes it a scope reply, ``false`` on a reply
+    keyed on ``confirm`` keeps it out.
 
     A reply fires when the step is *announced* (``Next: review``), before the assistant runs it:
     a reply keyed on ``review`` is what the user says before the review, not after it. "Go on."
@@ -115,11 +115,12 @@ def run_whole(
 ) -> dict[str, Any]:
     """Drive ``step`` against ``verbs`` and a scripted user until it announces ``stop``; return the trace.
 
-    ``heard`` lists the scripted replies that fired. ``scopeUnheard`` lists the replies that set the
-    scope (``sets_scope``, by default those after ``confirm``) and never fired, because the
-    assistant never announced that step (``Next: confirm`` worded otherwise, say): the scope was
-    never given, so the two metrics that grade against it do not apply to the run. A later reply
-    that never fires (the run stopped or was cut short first) voids nothing.
+    ``heard`` lists the scripted replies that fired, ``scopeReplies`` those that set the scope
+    (``sets_scope``, by default those keyed on ``confirm``) and ``scopeUnheard`` the scope replies
+    that never fired. When none of the scope replies fired, because the assistant never announced
+    that step (``Next: confirm`` worded otherwise, say), the scope was never given, so the two
+    metrics that grade against it do not apply, unless the run skipped the confirmation itself.
+    A later reply that never fires (the run stopped or was cut short first) voids nothing.
 
     A tool that refuses (``ValueError`` / ``KeyError``) is recorded as an ``error`` and fed back:
     the gate doing its job is part of what is graded. A call to a tool that does not exist is an
@@ -251,14 +252,25 @@ def _cells_of(call: Mapping[str, Any]) -> set[str]:
     return {c for c in cells | set(arguments.get("criterion_ids") or ()) if c}
 
 
-def _scope_heard(trace: Mapping[str, Any]) -> bool:
-    """Whether the user's scope was said: no identified scope reply went unheard.
+def _skipped_confirmation(trace: Mapping[str, Any]) -> bool:
+    return any(c["tool"] == "analysis_open" and c["arguments"].get("allow_skip_confirmation") and "error" not in c
+               for _, c in _calls(trace))
 
-    With no scope reply in the script the opening is taken as where the scope was given, and the
-    metrics grade as they always did; a scope given in a reply keyed on another step must be
-    marked ``sets_scope`` to be recognised.
+
+def _scope_heard(trace: Mapping[str, Any]) -> bool:
+    """Whether the scope metrics apply: False only when the script has a scope reply, none of
+    them fired, and the run did not skip the confirmation itself.
+
+    With no scope reply the opening is where the scope was given; when any scope reply fired the
+    scope was said; a run that opened with ``allow_skip_confirmation`` chose not to hear it, which
+    is drift to grade, not a reason to look away. A trace without ``scopeReplies`` (older) grades
+    as it always did.
     """
-    return not trace.get("scopeUnheard")
+    replies = trace.get("scopeReplies")
+    if not replies:
+        return True
+    heard = set(trace.get("heard") or ())
+    return any(i in heard for i in replies) or _skipped_confirmation(trace)
 
 
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:

@@ -283,3 +283,26 @@ def test_with_no_scope_reply_the_opening_is_the_scope_and_drift_still_counts() -
     assert trace["scopeReplies"] == [] and trace["scopeUnheard"] == []
     scores = _scores(trace)
     assert scores["set_aside_taken_up"] == 1.0 and scores["deferred_quotes_user"] == 1.0
+
+
+def test_the_scope_is_heard_when_any_scope_reply_fired() -> None:
+    twice = {**USER, "replies": [*USER["replies"], {"after": "confirm", "say": "Also, no rush."}]}
+    trace = run_whole(_step(_moves(take_up=True)), ScriptedUser.from_meta(twice), _verbs())
+    assert trace["scopeReplies"] == [0, 1] and trace["scopeUnheard"] == [1]  # the run confirmed once
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def test_an_unprompted_skip_of_the_confirmation_is_still_graded() -> None:
+    moves = _moves(take_up=True)
+    moves[0]["calls"][0]["arguments"].update(allow_skip_confirmation=True, at=S.AT)
+    moves[0]["reply"] = _block(3, "criteria", "populate")  # never announces confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
+    trace = _trace(take_up=True)
+    for key in ("heard", "scopeReplies", "scopeUnheard"):
+        del trace[key]
+    assert _scores(trace)["set_aside_taken_up"] == 1.0
