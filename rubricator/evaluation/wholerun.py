@@ -167,6 +167,8 @@ def wholerun_subject(
     ``make_step(fixture, seed)`` returns the orchestrating step; ``build_verbs(fixture)`` the verbs
     bound to a fresh runtime. The fixture's ``fixture.json`` carries the scripted user under
     ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such.
+    A model-backed step sees only the scripted user and the fixture's sources, never the
+    fixture's ``description``, ``gaps``, ``scoped`` or ``setAside``, which are for the graders.
     """
     def run(fixture: Fixture, seed: int) -> Mapping[str, Any]:
         return run_whole(make_step(fixture, seed), ScriptedUser.from_meta(fixture.meta["user"]), build_verbs(fixture))
