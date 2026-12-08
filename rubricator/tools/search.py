@@ -69,6 +69,7 @@ __all__ = [
     "INLINE_THRESHOLD_TOKENS",
     "SCORE_DIGITS",
     "corpus_search",
+    "rank_spans",
 ]
 
 #: Okapi BM25's term-frequency saturation and length normalisation, at the
@@ -214,7 +215,7 @@ def corpus_search(
             text = contents[rid][start:end]
             spans.append((rid, start, end, terms(text), text))
 
-    hits = _ranked(query, spans, chosen=set(chosen), required=required)
+    hits = rank_spans(query, spans, chosen=set(chosen), required=required)
     searched = [s for s in spans if s[0] in set(chosen)]
     if not searched:
         # Nothing was looked at: an empty list here would read as "looked, found nothing".
@@ -263,7 +264,7 @@ def corpus_search(
     }
 
 
-def _ranked(
+def rank_spans(
     query: str,
     spans: Sequence[tuple[str, int, int, list[str], str]],
     *,

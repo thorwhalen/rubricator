@@ -7,6 +7,14 @@ the same label are measuring different things, and the failure mode is silent.
 
 ---
 
+## 2026-12-08 — `counter_evidence_missed@k` has a default probe (version 2)
+
+`citation_suite(checker=...)` now measures the counter-evidence probe with `lexical_counter_probe` unless `probe=None`, and a retrieved passage now counts as cited sentence by sentence (`is_cited`) ([#89](https://github.com/thorwhalen/rubricator/issues/89)).
+
+**The boundary.** Version 1 called a passage cited when any cited quote was found anywhere in it, so a one-word quote hid a whole passage; version 2 requires each of its sentences to be mostly one the quotes show, and now also counts a sentence of a longer quote as cited. The probe is not named in the metric, so compare two figures only when the same probe produced them. Report-only in both.
+
+---
+
 ## 2026-12-07 — `numeric_support_rate` converts units (version 2)
 
 `numeric_claims` reads a number followed by a unit as the base unit of its family ([#89](https://github.com/thorwhalen/rubricator/issues/89)): `5 km` is `5000` (metres), `2 hours` is `7200` (seconds).

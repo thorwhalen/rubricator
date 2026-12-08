@@ -36,7 +36,8 @@ to ``primary``, ``secondary``...). It moves with the agent's reading of provenan
 (:func:`citation_regressions`), not a level.
 
 **Report-only.** ``counter_evidence_missed@k`` retrieves a second time with a query built against the
-asserted direction (a :data:`CounterProbe`) and asks the checker whether any of the first ``k``
+asserted direction (a :data:`CounterProbe`; by default the lexical
+:func:`~rubricator.evaluation.counter_probe.lexical_counter_probe`) and asks the checker whether any of the first ``k``
 passages contradicts the claim without the cell citing it. It is the only probe that catches confident
 cherry-picking and the noisiest check in the suite, so it is reported and **never gated**
 (:func:`is_report_only`; :func:`citation_gate` ignores it by construction).
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
+from rubricator.evaluation.counter_probe import is_cited, lexical_counter_probe
 from rubricator.evaluation.discrimination import cell_levels, has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
 from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims, polarity_mismatch
@@ -309,8 +311,8 @@ def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = D
     """``counter_evidence_missed@k``: share of statements a counter-retrieved passage contradicts, uncited.
 
     The probe is given the fixture (it may search its sources), the claim and ``k``; only its first ``k``
-    passages count. A passage is *cited* when a cited quote of the cell is found in it (retrieved passages
-    are chunks, quotes are substrings), whatever the cited stance: a contradiction the cell already
+    passages count. Whether a passage is *cited* is :func:`~rubricator.evaluation.counter_probe.is_cited`,
+    whatever the cited stance: a contradiction the cell already
     discloses is not missed. Report-only by construction (:func:`is_report_only`). The name carries ``k``.
     """
     def measure(fixture: Fixture, produced: Mapping[str, Any]) -> float | None:
@@ -319,20 +321,20 @@ def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = D
         for claim, _, assertion in statements:
             cited = [q for r in assertion.get("evidence") or () if (q := _quote(r))]
             for passage in list(probe(fixture, claim, k))[:k]:
-                if any(check_citation(q, passage).status in VERDICTS_VERBATIM for q in cited):
+                if is_cited(passage, cited):
                     continue
                 if checker.contradicts(claim, passage):
                     missed += 1
                     break
         return _share(missed, len(statements))
-    return Metric(f"counter_evidence_missed@{k}", version=1, tier="release", measure=measure,
-                  description=f"Share of statements the top {k} counter-retrieved passages contradict while uncited. Report only, never gated.")
+    return Metric(f"counter_evidence_missed@{k}", version=2, tier="release", measure=measure,
+                  description=f"Share of statements the top {k} counter-retrieved passages contradict while uncited. Probe: {getattr(probe, '__name__', 'unnamed')}. Report only, never gated.")
 
 
 def citation_suite(
-    *, checker: Checker | None = None, probe: CounterProbe | None = None, k: int = DEFAULT_K,
+    *, checker: Checker | None = None, probe: CounterProbe | None = lexical_counter_probe, k: int = DEFAULT_K,
 ) -> tuple[Metric, ...]:
-    """The tier-1 floor and ``source_type_accuracy`` always; the checker's tier-2 metrics when ``checker`` is given; the counter probe when both are."""
+    """The tier-1 floor and ``source_type_accuracy`` always; the checker's tier-2 metrics and the report-only counter probe when ``checker`` is given (``probe=None`` leaves the probe out)."""
     metrics = [*CITATION_TIER1, SOURCE_TYPE_ACCURACY, POLARITY_MISMATCH_RATE]
     if checker is not None:
         metrics += tier2_metrics(checker)
