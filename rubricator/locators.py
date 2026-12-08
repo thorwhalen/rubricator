@@ -346,10 +346,10 @@ def to_fragment(selector: Selector) -> FragmentSelector:
     raise TypeError(f"{type(selector).__name__} is not a selector in the locator profile")
 
 
-_CHAR = re.compile(r"char=(\d+),(\d+)")
-_LINE = re.compile(r"line=(\d+),(\d+)")
-_PAGE = re.compile(r"page=(\d+)&pagelabel=([^&]+)")
-_TIME = re.compile(r"t=(?:npt:)?(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)")
+_CHAR = re.compile(r"char=([0-9]+),([0-9]+)")
+_LINE = re.compile(r"line=([0-9]+),([0-9]+)")
+_PAGE = re.compile(r"page=([0-9]+)&pagelabel=([^&]+)")
+_TIME = re.compile(r"t=(?:npt:)?([0-9]+(?:\.[0-9]+)?),([0-9]+(?:\.[0-9]+)?)")
 
 
 def from_fragment(fragment: FragmentSelector) -> Selector:
@@ -400,8 +400,19 @@ def _stored_fragment(stored: Mapping[str, Any]) -> Selector:
     """
     fragment = selector_from_dict(stored)
     known = next((k for k in (RFC_5147, RFC_8118, MEDIA_FRAGMENTS)
-                  if _same_standard(fragment.conforms_to, k)), fragment.conforms_to)
-    return from_fragment(FragmentSelector(fragment.value.strip(), known))
+                  if _same_standard(fragment.conforms_to, k)), None)
+    value = _fragment_value(fragment.value)
+    typed = from_fragment(FragmentSelector(value, known or fragment.conforms_to))
+    # a value of a known standard that is none of the spellings read here would skip its rules
+    _require(known is None or not isinstance(typed, FragmentSelector),
+             f"{fragment.value!r} is not a {known} value this profile reads (a range with its quote, "
+             "or a page with its label)")
+    return typed
+
+
+def _fragment_value(value: str) -> str:
+    """A stored fragment's value as it is read: without a leading ``#``."""
+    return value.strip().removeprefix("#").strip()
 
 
 #: Float rounding allowed past the page's edge (``0.7 + 0.3`` is not exactly 1 in floats).
@@ -470,7 +481,8 @@ def _hash_problems(ref: Mapping[str, Any]) -> list[str]:
 
 def _same_standard(a: Any, b: str) -> bool:
     def folded(uri: str) -> str:
-        return uri.strip().casefold().replace("http://", "https://", 1).rstrip("/")
+        uri = uri.strip().casefold().replace("http://", "https://", 1).rstrip("/")
+        return uri.replace("/html/rfc", "/rfc/rfc", 1)  # the IETF's other address for an RFC
 
     return isinstance(a, str) and folded(a) == folded(b)
 
@@ -501,7 +513,7 @@ def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
                 for s in selectors
                 if s.get("type") == "FragmentSelector"
                 and (_same_standard(s.get("conformsTo"), TEXT_FRAGMENTS)
-                     or str(s.get("value", "")).strip().startswith(":~:"))]
+                     or ":~:" in unquote(str(s.get("value", ""))))]
         out += [f"{where}: {p}" for p in _hash_problems(ref)]
         valid: list[str] = []
         decoded: list[str] = []  # the type a fragment spells, which its rules apply to
