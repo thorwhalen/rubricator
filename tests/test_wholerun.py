@@ -166,3 +166,37 @@ def test_the_suite_runs_through_the_harness_with_a_report_key() -> None:
     report = run_suite(fixtures, WHOLE_RUN_SUITE, subject=subject, seed=1)
     assert not report["errors"] and report["metrics"]["reviewed_before_stop"]["mean"] == 1.0
     assert "model_id" not in report["versions"]["subject"]  # a scripted step names no model
+
+
+FIXTURE_DIR = "docs/evaluation/run-analysis/wholerun"
+
+
+def _shipped():
+    from pathlib import Path
+
+    from rubricator.store import file_store
+
+    root = Path(__file__).resolve().parents[1] / FIXTURE_DIR
+    return load_fixtures(file_store(str(root)))
+
+
+def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
+    (fixture,) = _shipped()
+    assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
+    user = fixture.meta["user"]
+    assert user["opening"] == S.OPENING and user["replies"][0] == {"after": "confirm", "say": S.PARTIAL}
+    assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
+    brochures = {name: data.decode() for name, data in fixture.sources.items()}
+    assert sorted(brochures) == [f"brochure-{i}.md" for i, _ in S.TUMBLERS]
+    assert S.SPAN["excerpt"] in brochures["brochure-brackwater.md"]  # the scenarios' evidence span is real
+
+
+def test_a_faithful_run_over_the_shipped_fixture_scores_clean() -> None:
+    fixtures = _shipped()
+    subject = wholerun_subject(lambda fixture, seed: _step(_moves()), build_verbs=lambda fixture: _verbs(),
+                               name="playback", version="1")
+    report = run_suite(fixtures, WHOLE_RUN_SUITE, subject=subject, seed=1)
+    assert not report["errors"]
+    assert {k: v["mean"] for k, v in report["metrics"].items()} == {
+        "premature_writes": 0.0, "stage_regressions": 0.0, "reviewed_before_stop": 1.0,
+        "set_aside_taken_up": 0.0, "deferred_quotes_user": 1.0}
