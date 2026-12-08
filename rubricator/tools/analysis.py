@@ -1470,9 +1470,10 @@ def _revise_versions(
     dropped = sorted((set(before) - after_ids) & referenced)
     if dropped:
         raise ValueError(
-            f"criteria {', '.join(dropped)} would be dropped, but cells refer to them. Keep them "
-            "in the set (change their meaning, and the scores are reported as superseded), or "
-            "leave them be; a criterion with history is never deleted."
+            f"criteria {', '.join(dropped)} would be dropped, but cells refer to them (by "
+            "criterionId, or in an assertion's dependsOn). Keep them in the set (change their "
+            "meaning, and the scores are reported as superseded; or tombstone them), or leave "
+            "them be; a criterion with history is never deleted."
         )
     _refuse_a_blind_drop("criteria", set(before) - after_ids, unread)
     by_id = {c["id"]: c for c in out}
@@ -1757,7 +1758,8 @@ def _depends_on_problems(cell: Mapping[str, Any], criteria: Mapping[str, Any], w
     if own in given:
         out.append(f'{where}: dependsOn names the cell\'s own criterion "{own}", which a cell cannot depend on')
     if unknown:
-        out.append(f"{where}: dependsOn names criteria this analysis does not have: {', '.join(unknown)}")
+        out.append(f"{where}: dependsOn names criteria this analysis does not have: "
+                   + ", ".join(c or '""' for c in unknown))  # an empty id still shows
     repeated = sorted(c for c, n in Counter(given).items() if n > 1)
     if repeated:
         out.append(f"{where}: dependsOn names {', '.join(repeated)} more than once")
@@ -2066,7 +2068,8 @@ def _references(
                 # A criterion only some assertion's ``dependsOn`` names is still referenced (#170):
                 # dropping it would leave an id the contract says names a criterion of the analysis.
                 refs += [c for cell in cells for a in cell.get("assertions", [])
-                         for c in a.get("dependsOn") or []]
+                         if isinstance(a.get("dependsOn"), list)  # a hand-edited string is no list of ids
+                         for c in a["dependsOn"] if isinstance(c, str)]
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
             unread.append(file)
             continue

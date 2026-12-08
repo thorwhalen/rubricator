@@ -67,10 +67,15 @@ def analysis_import(
     contract = vendored_schema(declared) if declared in EMITS else _contract()
     from rubricator.tools.analysis import document_confidence_problems, document_depends_on_problems
 
-    refusals = contract.refusals(document) or [
-        *document_depends_on_problems(document), *document_confidence_problems(document)]
+    refusals = contract.refusals(document)
     if refusals:
         raise ValueError(_REFUSED + "the document is not one comparanda accepts: " + "; ".join(refusals))
+    # rubricator's own rules on top of the contract (a blank takes no dependsOn nor confidence...):
+    # said as such, since comparanda itself would accept such a document
+    own = [*document_depends_on_problems(document), *document_confidence_problems(document)]
+    if own:
+        raise ValueError(_REFUSED + "the document breaks rubricator's rules for what it stores "
+                         "(stricter than comparanda's): " + "; ".join(own))
     analysis_id = analysis_id if analysis_id is not None else document.get("id")
     store.check_id(analysis_id)
     if store.exists(analysis_id):
