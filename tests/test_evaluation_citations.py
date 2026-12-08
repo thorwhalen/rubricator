@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from rubricator.evaluation import (
     citation_gate, is_report_only, citation_regressions, citation_suite, expected_subject, run_suite, SUITES, gate,
     lexical_counter_probe,
@@ -483,3 +485,33 @@ def test_the_probe_ranks_against_the_claims_direction_and_stays_on_topic() -> No
     assert lexical_counter_probe(fx, "Alpha supports SSO", 5) == ["Alpha does not support SSO.", "Alpha supports SSO."]
     assert lexical_counter_probe(fx, "Gamma ships monthly", 5) == []
     assert lexical_counter_probe(fx, "not", 5) == [] and lexical_counter_probe(fx, "Alpha supports SSO", 0) == []
+
+
+@pytest.mark.parametrize("source, quote, justification", [
+    # a narrower quote does not hide the broader statement it starts with
+    ("Alpha does not support SSO. On Pro, Alpha does not support SSO for guests.", "Alpha does not support SSO for guests", "Alpha supports SSO"),
+    # a one-word quote does not cite the sentence around it
+    ("Alpha does not support SSO.", "SSO", "Alpha supports SSO"),
+    # an abbreviation is not a sentence end
+    ("Alpha Inc. does not support SSO. Alpha Inc. supports SSO via Okta.", "Alpha Inc. supports SSO via Okta", "Alpha supports SSO"),
+    # a second sentence of the justification does not flip the first one's direction
+    ("Alpha supports SSO via Okta. Alpha does not support SSO for members.", "Alpha supports SSO via Okta", "Alpha supports SSO. It has no SCIM."),
+])
+def test_the_probe_does_not_report_clean_over_an_uncited_contradiction(source, quote, justification) -> None:
+    fx = _sso(quote, justification=justification, source=source)
+
+    class Table:  # independent of the probe's own negation rule
+        def supports(self, claim, passages):
+            return True
+
+        def contradicts(self, claim, passage):
+            return "does not support" in passage
+
+    assert _value(fx, citation_suite(checker=Table(), k=1), "counter_evidence_missed@1")[0] == 1.0
+
+
+def test_headings_and_binary_sources_are_not_passages() -> None:
+    fx = _sso(source="## Alpha SSO\n\nAlpha supports SAML SSO.")
+    assert lexical_counter_probe(fx, "Alpha does not support SSO", 1) == ["Alpha supports SAML SSO."]
+    binary = Fixture(**{**fx.__dict__, "sources": {"x.pdf": b"%PDF Alpha SSO \xff\xfe"}})
+    assert lexical_counter_probe(binary, "Alpha supports SSO", 3) == []

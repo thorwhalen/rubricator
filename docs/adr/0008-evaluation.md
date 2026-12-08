@@ -250,3 +250,5 @@ Refs #93.
 **Not built (the issue stays open for them):** the "1.0 for text sources" restriction beyond the selector test, the families on the real corpus (#87), a real NLI `Checker`, and a retrieval-backed probe; the model-based tier (#90) is out of scope.
 
 Refs #89.
+
+**Added 2026-12-08:** the probe has a default, `rubricator.evaluation.counter_probe.lexical_counter_probe` (no model): sentences of the fixture sources that share the content terms of a sentence of the claim, those of opposite polarity first, then BM25. `citation_suite(checker=...)` uses it unless `probe=None`. A retrieved passage counts as cited sentence by sentence (`is_cited`), and the metric moved to version 2. It is lexical and English-only in its negation, so a miss reads as "nothing found": still report-only.

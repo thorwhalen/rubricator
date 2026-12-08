@@ -70,7 +70,6 @@ __all__ = [
     "SCORE_DIGITS",
     "corpus_search",
     "rank_spans",
-    "widen_span",
 ]
 
 #: Okapi BM25's term-frequency saturation and length normalisation, at the
@@ -116,7 +115,7 @@ def _spans(record: Any, content: str) -> list[tuple[int, int]] | None:
     return out
 
 
-def widen_span(start: int, end: int, *, window: int, length: int) -> tuple[int, int]:
+def _widened(start: int, end: int, *, window: int, length: int) -> tuple[int, int]:
     """``[start, end)`` grown evenly to ``window`` characters inside ``[0, length)``, never cut."""
     width = max(window, end - start)
     left = max(0, start - (width - (end - start)) // 2)
@@ -227,7 +226,7 @@ def corpus_search(
         )
     shown = []
     for score, rid, start, end in hits[:k]:
-        left, right = widen_span(start, end, window=window_chars, length=len(contents[rid]))
+        left, right = _widened(start, end, window=window_chars, length=len(contents[rid]))
         shown.append({
             "spanId": f"{rid}:{start}-{end}", "documentId": rid, "start": left, "end": right,
             "text": contents[rid][left:right], "score": score, "agentProduced": rid in marked,

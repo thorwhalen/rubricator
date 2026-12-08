@@ -9,9 +9,9 @@ the same label are measuring different things, and the failure mode is silent.
 
 ## 2026-12-08 — `counter_evidence_missed@k` has a default probe (version 2)
 
-`citation_suite(checker=...)` now measures the counter-evidence probe with `lexical_counter_probe` unless `probe=None`, and a retrieved passage that is found inside a cited quote now counts as cited ([#89](https://github.com/thorwhalen/rubricator/issues/89)).
+`citation_suite(checker=...)` now measures the counter-evidence probe with `lexical_counter_probe` unless `probe=None`, and a retrieved passage now counts as cited sentence by sentence (`is_cited`) ([#89](https://github.com/thorwhalen/rubricator/issues/89)).
 
-**The boundary.** Version 1 and version 2 differ when a probe returns part of a longer cited quote: it was missed and is now cited. The probe is not named in the metric, so compare two figures only when the same probe produced them. Report-only in both.
+**The boundary.** Version 1 called a passage cited when any cited quote was found anywhere in it, so a one-word quote hid a whole passage; version 2 requires each of its sentences to be mostly one the quotes show, and now also counts a sentence of a longer quote as cited. The probe is not named in the metric, so compare two figures only when the same probe produced them. Report-only in both.
 
 ---
 
