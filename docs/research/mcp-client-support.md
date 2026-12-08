@@ -24,8 +24,8 @@ Open question 7 of the research ledger, [#36](https://github.com/thorwhalen/rubr
 
 ## Not settled
 
-- The Agent SDK (an `Elicitation` hook or its `onElicitation` callback; only `claude -p` was run), and a task-raised elicitation, which [2] says is cancelled under `claude -p` and the SDK without running hooks.
-- What the server gets under `claude -p` with no hook, or with a hook that declines or cancels: the hooks reference says no output leaves the request to the dialog, and `-p` has none. That unattended case is #81's default. URL mode under `-p` is untried too.
+- The Agent SDK (an `Elicitation` hook or its `onElicitation` callback; only `claude -p` was run), and a task-raised elicitation: [2] says the task is cancelled under `claude -p` and the SDK, without running hooks or `onElicitation`.
+- A declining or cancelling hook is documented to send `decline` or `cancel` [6] but was not run. With no hook, [6] leaves the request to a dialog, which `-p` lacks: that unattended case (elicitation declared, nobody to answer) is one [#81](https://github.com/thorwhalen/rubricator/issues/81) must handle. URL mode under `-p` is untried too.
 - The hosted and Desktop rows. A hosted run needs a connector reachable at a public URL ([#8](https://github.com/thorwhalen/rubricator/issues/8)): expose one prompt, one resource and one tool that elicits, log the declared capabilities, and note how each client shows them.
 - The probe saw only inbound messages, so why Claude Code sent a 2026-07-28 `server/discover` before a 2025-11-25 `initialize` is not known.
 
