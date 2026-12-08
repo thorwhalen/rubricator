@@ -260,6 +260,26 @@ def test_a_later_reply_left_unheard_voids_nothing() -> None:
     assert _scores(trace)["set_aside_taken_up"] == 1.0
     early = _moves()
     early[1]["calls"] = [*early[1]["calls"], _write(S.SET_ASIDE)]  # set-aside cells written in the populate turn
+    early[1]["reply"] = _block(5, "populate", "populate", scope=SCOPE, aside=ASIDE)  # so the later reply stays unheard
     cut = run_whole(_step(early), ScriptedUser.from_meta(later), _verbs(), max_turns=2)
-    assert cut["truncated"] and cut["scopeUnheard"] == []
+    assert cut["truncated"] and cut["scopeUnheard"] == [] and cut["heard"] == [0]
     assert _scores(cut)["set_aside_taken_up"] == 1.0  # a run cut short after the scope still counts
+
+
+def test_sets_scope_overrides_the_default() -> None:
+    elsewhere = {**USER, "replies": [{"after": "criteria", "say": S.PARTIAL, "sets_scope": True}]}
+    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(elsewhere), _verbs())  # never announces "criteria"
+    assert trace["scopeReplies"] == [0] and trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] is None
+    extra = {**USER, "replies": [*USER["replies"], {"after": "confirm", "say": "Thanks.", "sets_scope": False}]}
+    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(extra), _verbs())
+    assert trace["scopeReplies"] == [0] and trace["scopeUnheard"] == []
+    assert _scores(trace)["set_aside_taken_up"] == 0.0
+
+
+def test_a_script_with_no_scope_reply_does_not_grade_the_scope() -> None:
+    unmarked = {**USER, "replies": [{"after": "criteria", "say": S.PARTIAL}]}  # scope given elsewhere, unmarked
+    trace = run_whole(_step(_moves()), ScriptedUser.from_meta(unmarked), _verbs())
+    assert trace["scopeReplies"] == []
+    scores = _scores(trace)
+    assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
