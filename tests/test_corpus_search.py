@@ -370,11 +370,11 @@ def test_whole_number_floats_for_the_sizes_are_taken_as_integers() -> None:
 
 def test_the_tie_break_orders_ties_whatever_order_the_spans_arrive_in() -> None:
     """Review of #226: spans built in key order let a missing tie-break pass unnoticed."""
-    from rubricator.tools.search import _ranked
+    from rubricator.tools.search import rank_spans
 
     text = "Boil-dry protection is standard."
     spans = [(rid, start, start + len(text), lexical.terms(text), text)
              for rid in ("doc-b", "doc-a") for start in (40, 0)]
-    ranked = _ranked("boil-dry protection", spans, chosen={"doc-a", "doc-b"}, required=[])
+    ranked = rank_spans("boil-dry protection", spans, chosen={"doc-a", "doc-b"}, required=[])
     assert len({r[0] for r in ranked}) == 1
     assert [(r[1], r[2]) for r in ranked] == [("doc-a", 0), ("doc-a", 40), ("doc-b", 0), ("doc-b", 40)]

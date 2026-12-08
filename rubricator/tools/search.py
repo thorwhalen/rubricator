@@ -69,6 +69,8 @@ __all__ = [
     "INLINE_THRESHOLD_TOKENS",
     "SCORE_DIGITS",
     "corpus_search",
+    "rank_spans",
+    "widen_span",
 ]
 
 #: Okapi BM25's term-frequency saturation and length normalisation, at the
@@ -114,7 +116,7 @@ def _spans(record: Any, content: str) -> list[tuple[int, int]] | None:
     return out
 
 
-def _widened(start: int, end: int, *, window: int, length: int) -> tuple[int, int]:
+def widen_span(start: int, end: int, *, window: int, length: int) -> tuple[int, int]:
     """``[start, end)`` grown evenly to ``window`` characters inside ``[0, length)``, never cut."""
     width = max(window, end - start)
     left = max(0, start - (width - (end - start)) // 2)
@@ -214,7 +216,7 @@ def corpus_search(
             text = contents[rid][start:end]
             spans.append((rid, start, end, terms(text), text))
 
-    hits = _ranked(query, spans, chosen=set(chosen), required=required)
+    hits = rank_spans(query, spans, chosen=set(chosen), required=required)
     searched = [s for s in spans if s[0] in set(chosen)]
     if not searched:
         # Nothing was looked at: an empty list here would read as "looked, found nothing".
@@ -225,7 +227,7 @@ def corpus_search(
         )
     shown = []
     for score, rid, start, end in hits[:k]:
-        left, right = _widened(start, end, window=window_chars, length=len(contents[rid]))
+        left, right = widen_span(start, end, window=window_chars, length=len(contents[rid]))
         shown.append({
             "spanId": f"{rid}:{start}-{end}", "documentId": rid, "start": left, "end": right,
             "text": contents[rid][left:right], "score": score, "agentProduced": rid in marked,
@@ -263,7 +265,7 @@ def corpus_search(
     }
 
 
-def _ranked(
+def rank_spans(
     query: str,
     spans: Sequence[tuple[str, int, int, list[str], str]],
     *,

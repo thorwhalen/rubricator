@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from rubricator.evaluation import (
     citation_gate, is_report_only, citation_regressions, citation_suite, expected_subject, run_suite, SUITES, gate,
+    lexical_counter_probe,
 )
 from rubricator.evaluation.harness import Fixture
+from rubricator.tools.citations import polarity_mismatch
 
 SOURCE = "Alpha is supported until 30 June 2029. Beta ships monthly. Gamma was retired."
 QUOTE_OK = "supported until 30 June 2029"
@@ -438,3 +440,46 @@ def test_no_high_cell_leaves_it_unmeasured_and_the_gate_passes() -> None:
     fx = _fixture(_graded(_cell("a", [_ref(QUOTE_OK)]), "low"))
     value, report = _value(fx, citation_suite(), "unsupported_high_confidence_rate")
     assert value is None and gate("citations", report) == []
+
+
+# --- the lexical counter probe (synthetic sources, no model) -----------------------------------------------------
+
+
+class PolarityChecker:
+    """The deterministic stand-in: a passage contradicts a claim when its polarity is opposite."""
+
+    def supports(self, claim, passages):
+        return bool(passages)
+
+    def contradicts(self, claim, passage):
+        return polarity_mismatch(claim, passage)
+
+
+def _sso(*quotes, justification="Alpha supports SSO", source="Alpha supports SSO on every plan. Alpha does not support SSO for guests."):
+    base = _fixture(_cell("a", [_ref(q) for q in quotes], justification=justification))
+    return Fixture(**{**base.__dict__, "sources": {"doc.txt": source.encode()}})
+
+
+def test_the_default_probe_finds_the_uncited_contradiction_beside_the_cited_sentence() -> None:
+    value, report = _value(_sso("Alpha supports SSO on every plan"), citation_suite(checker=PolarityChecker()), "counter_evidence_missed@5")
+    assert value == 1.0 and citation_gate(report) == []
+
+
+def test_a_contradiction_inside_a_longer_cited_quote_is_not_missed() -> None:
+    fx = _sso("Alpha supports SSO on every plan. Alpha does not support SSO for guests")
+    assert _value(fx, citation_suite(checker=PolarityChecker()), "counter_evidence_missed@5")[0] == 0.0
+
+
+def test_the_probe_can_be_left_out() -> None:
+    names = [m.name for m in citation_suite(checker=PolarityChecker(), probe=None)]
+    assert not any(is_report_only(n) for n in names)
+
+
+def test_the_probe_ranks_against_the_claims_direction_and_stays_on_topic() -> None:
+    source = "Alpha supports SSO. Alpha does not support SSO. Beta is not cheap. No fan in the box."
+    fx = _sso(source=source)
+    assert lexical_counter_probe(fx, "Alpha supports SSO", 1) == ["Alpha does not support SSO."]
+    assert lexical_counter_probe(fx, "Alpha does not support SSO", 1) == ["Alpha supports SSO."]
+    assert lexical_counter_probe(fx, "Alpha supports SSO", 5) == ["Alpha does not support SSO.", "Alpha supports SSO."]
+    assert lexical_counter_probe(fx, "Gamma ships monthly", 5) == []
+    assert lexical_counter_probe(fx, "not", 5) == [] and lexical_counter_probe(fx, "Alpha supports SSO", 0) == []

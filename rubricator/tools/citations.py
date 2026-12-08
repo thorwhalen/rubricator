@@ -43,6 +43,7 @@ __all__ = [
     "numeric_claims",
     "NEGATION_CUES",
     "polarity_mismatch",
+    "is_negated",
 ]
 
 #: The one verdict vocabulary, ADR-0014's, matching the companion repository's
@@ -513,6 +514,15 @@ def _topic_words(tokens: Iterable[str], cues: frozenset[str]) -> set[str]:
 
 def _negated(tokens: Iterable[str], cues: frozenset[str]) -> bool:
     return sum(t in cues for t in tokens) % 2 == 1
+
+
+def is_negated(text: str, *, cues: frozenset[str] = NEGATION_CUES) -> bool:
+    """Whether ``text`` carries an odd number of negation ``cues``.
+
+    >>> is_negated("Alpha doesn\u2019t support SSO"), is_negated("Alpha supports SSO")
+    (True, False)
+    """
+    return _negated(_tokens(text), cues)
 
 
 def polarity_mismatch(
