@@ -1039,17 +1039,33 @@ class AnalysisStore:
         return records
 
     def _declared_agent_produced(self, analysis_id: str) -> dict[str, list[str]]:
-        """The frame's renditions that carry ``agentProduced``, with their reasons."""
-        try:
-            renditions = self.frame(analysis_id).get("renditions") or []
-        except (ValueError, UnicodeDecodeError, KeyError):
-            return {}  # a frame that cannot be read is reported by the reads that need it
-        return {
-            r["id"]: list((r["agentProduced"] or {}).get("reasons") or [])
-            for r in renditions
-            if isinstance(r, dict) and isinstance(r.get("id"), str)
-            and isinstance(r.get("agentProduced"), dict)
-        }
+        """The renditions, in the frame or their own file, that carry ``agentProduced``.
+
+        The key's presence marks, whatever it holds: a damaged marker must still mark.
+        """
+        def renditions():
+            prefix = f"analyses/{analysis_id}/renditions/"
+            for key in (self.frame_key(analysis_id), *sorted(self._keys(prefix))):
+                try:
+                    document = self._read(key)
+                except (ValueError, UnicodeDecodeError, KeyError):
+                    continue  # an unreadable file is reported by the reads that need it
+                if not isinstance(document, dict):
+                    continue
+                if key.startswith(prefix):
+                    yield document
+                elif isinstance(document.get("renditions"), list):
+                    yield from document["renditions"]
+
+        found: dict[str, list[str]] = {}
+        for rendition in renditions():
+            if isinstance(rendition, dict) and isinstance(rendition.get("id"), str):
+                if "agentProduced" in rendition:
+                    held = rendition["agentProduced"]
+                    reasons = held.get("reasons") if isinstance(held, dict) else None
+                    found[rendition["id"]] = (
+                        [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else [])
+        return found
 
     def _project_markers(self, analysis_id: str, document: dict[str, Any]) -> dict[str, Any]:
         """Write each marker file onto its rendition in a merged read (schema version 4, #200).

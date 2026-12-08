@@ -205,7 +205,7 @@ SELECTOR = {"anyOf": [
     obj({"type": const("PathSelector"), "syntax": enum("css", "xpath"), "value": S},
         ("type", "syntax", "value")),
     obj({"type": const("PageSelector"), "index": N, "label": S}, ("type", "index", "label")),
-    obj({"type": const("FragmentSelector"), "value": S, "conformsTo": S}, ("type", "value")),
+    obj({"type": const("FragmentSelector"), "value": S, "conformsTo": S}, ("type", "value", "conformsTo")),
 ]}
 CHECK = obj(
     {"status": VERDICT, "checkedAt": S, "checkerVersion": S, "resolvedBy": S,
@@ -1185,11 +1185,11 @@ MEASURED: Mapping[str, Any] = {
 AWAITING_MEASUREMENT: Mapping[str, Any] | None = {
     "issue": 199,
     "advertised": {
-        "tools": 21, "bytes": 31509,
-        "sha256": "6d4169e80f630888c48261004e50a2ea91d49bd9684c52c92e7ea32a824b091f",
+        "tools": 21, "bytes": 31522,
+        "sha256": "c421b4159213936cd46ed268f344c5043879b2cb7365d379b427e56a4b8eea14",
     },
     "wholeSurface": {
-        "tools": 24, "bytes": 34130,
-        "sha256": "01292ed1ae0752a210166e2580264f8a4a5fbbcbbe55c45dfb6e05e925594c01",
+        "tools": 24, "bytes": 34143,
+        "sha256": "2dce68e00b3413f3077977f0c507b50867cdd5c21d17ca755b65b52840994380",
     },
 }

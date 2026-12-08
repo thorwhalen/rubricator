@@ -660,10 +660,15 @@ def agent_produced_names(store: AnalysisStore, analysis_id: str) -> dict[str, st
     marked = store.corpus_record_ids(analysis_id, MARKER_RECORD)
     if not marked:
         return {}
-    names = {rid: rid for rid in marked}
     frame = store.frame(analysis_id)
+    return marked_names(marked, [*frame.get("renditions", []), *store.renditions(analysis_id)])
+
+
+def marked_names(marked: set[str], renditions: list[Any]) -> dict[str, str]:
+    """:func:`agent_produced_names` over renditions in hand, ``marked`` being the marked ids."""
+    names = {rid: rid for rid in marked}
     by_locator: dict[str, set[str]] = {}
-    for r in [*frame.get("renditions", []), *store.renditions(analysis_id)]:
+    for r in renditions:
         if not isinstance(r, dict) or not isinstance(r.get("id"), str):
             continue
         names.setdefault(r["id"], "")  # known and unmarked: a renditionId naming it decides

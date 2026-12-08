@@ -84,7 +84,14 @@ def analysis_import(
     except ValueError as error:
         raise ValueError(_REFUSED + f"the split would not merge: {error}") from None
 
+    marked, primary = _agent_produced(document)
     store.put_frame(analysis_id, {**frame, "id": analysis_id})
+    for rendition_id, reasons in marked.items():
+        try:  # one file per rendition, as corpus_add writes it, so the marker merges like one
+            store.put_corpus_record(analysis_id, rendition_id, store.AGENT_PRODUCED,
+                                    {"renditionId": rendition_id, "reasons": reasons})
+        except ValueError:
+            pass  # an id that cannot name a file: the rendition's own field still marks it
     for contributor_id, contribution in sorted(contributions.items()):
         store.put_contribution(analysis_id, contributor_id, contribution)
     assertions = {c: sum(len(cell["assertions"]) for cell in f["cells"]) for c, f in contributions.items()}
@@ -96,8 +103,27 @@ def analysis_import(
             f'{len(document.get("criteria", []))} criteria, {sum(assertions.values())} assertion(s) '
             f"from {len(contributions)} contributor(s) ({', '.join(sorted(contributions)) or 'none'}). "
             "The frame is not confirmed here: reads work now, writes wait for a confirmation."
+            + (f" WARNING, kept as given: {'; '.join(primary)}." if primary else "")
         ),
     }
+
+
+def _agent_produced(document: Mapping[str, Any]) -> tuple[dict[str, list[str]], list[str]]:
+    """The renditions the document marks agent-produced, and each ``primary`` citation of one.
+
+    A citation is reported, not refused: a document marked after it was cited is a
+    state a store can reach (``corpus_add`` warns there), and it must still import.
+    """
+    from rubricator.tools.analysis import _primary_into_agent_produced
+    from rubricator.tools.corpus import marked_names
+
+    renditions = document.get("renditions", [])
+    marked = {r["id"]: list(r["agentProduced"]["reasons"]) for r in renditions if "agentProduced" in r}
+    if not marked:
+        return {}, []
+    cited = [{**cell, "evidence": assertion.get("evidence")}
+             for cell in document.get("cells", []) for assertion in cell.get("assertions", [])]
+    return marked, _primary_into_agent_produced(cited, marked_names(set(marked), renditions))
 
 
 def _unprefixed(who: str, record: Mapping[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:

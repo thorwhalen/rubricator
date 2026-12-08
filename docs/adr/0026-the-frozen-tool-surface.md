@@ -481,4 +481,4 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 
 `measures_write`'s evidence selectors accept `PageSelector{index, label}` and `FragmentSelector{value, conformsTo}`, which comparanda's schema version 4 stores. The locator profile (ADR-0014) checks them as it checks the others, and a document carrying one is stamped version 4.
 
-**Re-measured? No.** No provider key was used, so there is no token count. The definitions grow by 397 bytes (two selector shapes); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 31,509 bytes, digest `6d4169e80f63`; the whole surface 34,130 bytes, digest `01292ed1ae07`). Still owed under #199.
+**Re-measured? No.** No provider key was used, so there is no token count. The definitions grow by 410 bytes (two selector shapes); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 31,522 bytes, digest `c421b4159213`; the whole surface 34,143 bytes, digest `2dce68e00b34`). Still owed under #199.

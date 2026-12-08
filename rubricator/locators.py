@@ -388,8 +388,20 @@ _AS_PROFILE = {
     "TimeRangeSelector": lambda s: MediaTimeSelector(s.get("startSeconds"), s.get("endSeconds")),
     "PageRegionSelector": lambda s: _page_region(s),
     "PageSelector": lambda s: selector_from_dict(s),
-    "FragmentSelector": lambda s: selector_from_dict(s),
+    "FragmentSelector": lambda s: _stored_fragment(s),
 }
+
+
+def _stored_fragment(stored: Mapping[str, Any]) -> Selector:
+    """The selector a stored fragment really is, so it meets that type's own rules.
+
+    A fragment is only another spelling: ``char=9,4`` is a reversed position, and
+    stays one. (A text fragment is refused by the caller, whatever it says it conforms to.)
+    """
+    fragment = selector_from_dict(stored)
+    known = next((k for k in (RFC_5147, RFC_8118, MEDIA_FRAGMENTS)
+                  if _same_standard(fragment.conforms_to, k)), fragment.conforms_to)
+    return from_fragment(FragmentSelector(fragment.value.strip(), known))
 
 
 #: Float rounding allowed past the page's edge (``0.7 + 0.3`` is not exactly 1 in floats).
@@ -457,7 +469,10 @@ def _hash_problems(ref: Mapping[str, Any]) -> list[str]:
 
 
 def _same_standard(a: Any, b: str) -> bool:
-    return isinstance(a, str) and a.rstrip("/") == b.rstrip("/")
+    def folded(uri: str) -> str:
+        return uri.strip().casefold().replace("http://", "https://", 1).rstrip("/")
+
+    return isinstance(a, str) and folded(a) == folded(b)
 
 
 def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -485,19 +500,23 @@ def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
                 "stored beside it as a second locator; drop the FragmentSelector (ADR-0014)"
                 for s in selectors
                 if s.get("type") == "FragmentSelector"
-                and _same_standard(s.get("conformsTo"), TEXT_FRAGMENTS)]
+                and (_same_standard(s.get("conformsTo"), TEXT_FRAGMENTS)
+                     or str(s.get("value", "")).strip().startswith(":~:"))]
         out += [f"{where}: {p}" for p in _hash_problems(ref)]
         valid: list[str] = []
+        decoded: list[str] = []  # the type a fragment spells, which its rules apply to
         for selector, kind in zip(selectors, kinds):
             if kind not in _AS_PROFILE:
                 continue
             try:
-                _AS_PROFILE[kind](selector)
+                typed = _AS_PROFILE[kind](selector)
                 valid.append(kind)
+                if kind == "FragmentSelector":
+                    decoded.append(type(typed).__name__)
             except (ValueError, TypeError) as refused:
                 out.append(f"{where}: {kind} is outside the locator profile: {refused}")
         out += [f"{where}: a {kind} is a hint that may go stale and is never the sole locator; "
                 "add the TextQuoteSelector for the same span (ADR-0014)"
-                for kind in dict.fromkeys(kinds)
+                for kind in dict.fromkeys([*kinds, *decoded])
                 if kind in _TEXT_ADDRESSED and "TextQuoteSelector" not in valid]
     return out
