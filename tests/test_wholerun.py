@@ -214,7 +214,12 @@ def test_the_step_sees_only_the_user_and_the_sources() -> None:
         seen.append(fixture)
         return _step(_moves())
 
-    subject = wholerun_subject(make_step, build_verbs=lambda fixture: _verbs(), name="playback", version="1")
+    def build_verbs(fixture):
+        seen.append(fixture)
+        return _verbs()
+
+    subject = wholerun_subject(make_step, build_verbs=build_verbs, name="playback", version="1")
     run_suite(_shipped(), WHOLE_RUN_SUITE, subject=subject, seed=1)
-    (fixture,) = seen
-    assert set(fixture.meta) == {"user"} and len(fixture.sources) == 3
+    assert len(seen) == 2
+    for fixture in seen:
+        assert set(fixture.meta) == {"user"} and fixture.expected == {} and len(fixture.sources) == 3
