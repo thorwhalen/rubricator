@@ -1195,7 +1195,7 @@ What the research did not settle, and what would settle it. Ordered by value.
     experiment — cite into a persisted normalised rendition served as an MCP resource, or maintain an
     offset map back to the source. Either is fine; leaving it undecided is not.
 16. **Sources that could not be verified.** *Partly settled (#42, 2026-12-06):* the paywalled
-    wording of Jonsson & Svingby [13] and of the even-swaps and consequence-table sources [11][12] is
+    wording of Jonsson & Svingby [13], of the even-swaps article [11] and of the 1998 HBR consequence-table article (r1 [8]) is
     no longer quoted; those claims are restated in our own words or cited for their direction only.
     Still resting on sources we could not read in full: the ISPOR overlap examples [10] (quoted from
     search snippets), ICD 203 and the IPCC uncertainty guidance note (both HTTP 403, described from

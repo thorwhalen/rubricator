@@ -22,8 +22,9 @@ small, but the direction is unambiguous and independently replicated across thre
 Crossref. Quotations from [5], [6], [10], [13]–[17] and [20]–[24] were verified against the sources
 character-for-character. Quotations from [7], [8], [11], [12], [19] and the body of [3] sat behind
 paywalls and could not be checked; each such claim is restated (2026-12-06, #42) in our own words, no longer depending on the
-unverified wording. The exception is the three ISPOR [11] overlap examples in §4a, quoted from search snippets
-rather than the full report (see Open questions). One attribution was corrected (PrOACT
+unverified wording. Two exceptions remain: the three ISPOR [11] overlap examples in §4a, quoted from search
+snippets rather than the full report (see Open questions), and Roy's three coherent-family property names in §3
+[12], attributed from secondary sources and not checked against the primary text (see reference 12). One attribution was corrected (PrOACT
 belongs to *Smart Choices* [25], not to the 1998 HBR article [8]) and one section pointer was
 corrected ([5] has no §8).
 
