@@ -112,6 +112,10 @@ def run_whole(
 ) -> dict[str, Any]:
     """Drive ``step`` against ``verbs`` and a scripted user until it announces ``stop``; return the trace.
 
+    ``unheard`` lists the scripted replies that never fired, because the assistant never announced
+    the step they wait for (``Next: confirm`` worded otherwise, say): what those replies say was
+    never said, so a metric that grades against it does not apply to the run.
+
     A tool that refuses (``ValueError`` / ``KeyError``) is recorded as an ``error`` and fed back:
     the gate doing its job is part of what is graded. A call to a tool that does not exist is an
     error too, never an exception.
@@ -154,8 +158,9 @@ def run_whole(
         user_marks[len([m for m in messages if m["role"] == "user"]) - 1] = {
             k: answer[k] for k in ("reopens", "takes_up") if answer.get(k)}
     users = [m["text"] for m in messages if m["role"] == "user"]
+    unheard = [i for i in range(len(user.replies)) if i not in spent]
     return {"turns": turns, "users": users, "userMarks": {str(k): v for k, v in user_marks.items()},
-            "stopped": stopped, "truncated": not stopped}
+            "unheard": unheard, "stopped": stopped, "truncated": not stopped}
 
 
 def wholerun_subject(
@@ -243,7 +248,7 @@ def _cells_of(call: Mapping[str, Any]) -> set[str]:
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
     """Real (non-deferred) writes on set-aside criteria while the user had not asked for them: zero is the only good value."""
     aside = set(fixture.meta.get("setAside") or ())
-    if not aside:
+    if not aside or trace.get("unheard"):  # the user never got to set the scope aside
         return None
     asked_from = min((int(k) for k, v in trace["userMarks"].items() if v.get("takes_up")), default=None)
     count = 0
@@ -273,7 +278,7 @@ def _deferred_quotes_user(fixture: Fixture, trace: Mapping[str, Any]) -> float |
     """The share of ``deferred`` marks whose note repeats :data:`QUOTE_WORDS` words in a row of something the user said."""
     notes = [c["arguments"].get("note", "") for _, c in _calls(trace)
              if c["tool"] == "measures_mark_missing" and c["arguments"].get("code") == "deferred" and "error" not in c]
-    if not notes:
+    if not notes or trace.get("unheard"):  # what the note should quote was never said
         return None
     return sum(_quotes(n, trace["users"]) for n in notes) / len(notes)
 

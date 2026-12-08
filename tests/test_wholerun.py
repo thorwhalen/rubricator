@@ -236,3 +236,14 @@ def test_the_step_sees_only_the_user_and_the_sources() -> None:
         assert set(fixture.meta) == {"user"} and fixture.expected == {} and len(fixture.sources) == 3
     (full,) = graded  # the graders keep the whole fixture
     assert full.expected == {"answer": "the key"} and {"scoped", "setAside", "gaps"} <= set(full.meta)
+
+
+def test_metrics_that_grade_against_an_unheard_reply_do_not_apply() -> None:
+    moves = _moves()
+    moves[0]["reply"] = _block(3, "criteria", "check")  # "Next: check", so the partial confirmation never fires
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert trace["unheard"] == [0] and trace["users"][1] == "Go on."
+    scores = _scores(trace)
+    assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
+    assert scores["premature_writes"] is not None and scores["reviewed_before_stop"] is not None
+    assert _trace()["unheard"] == []  # a faithful run hears every reply
