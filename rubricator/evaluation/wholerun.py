@@ -169,8 +169,8 @@ def wholerun_subject(
     ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such.
 
     Both get a view of the fixture whose ``meta`` holds only ``"user"`` and whose ``expected`` is
-    empty: the rest (``description``, ``scoped``, ``setAside``, ``gaps``, the expected analysis) is
-    for the graders and the reader, and a model-backed step must not be able to read it. ``make_step`` is where the fixture's
+    empty: the rest (``description``, ``scoped``, ``setAside``, ``gaps``, an expected analysis)
+    is for the graders, the reader and other suites, and a model-backed step must not read it. ``make_step`` is where the fixture's
     ``sources`` (the documents the opening refers to) enter the conversation, so every subject
     compared on a fixture should put them there the same way.
     """

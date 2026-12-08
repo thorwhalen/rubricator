@@ -218,8 +218,21 @@ def test_the_step_sees_only_the_user_and_the_sources() -> None:
         seen.append(fixture)
         return _verbs()
 
+    graded = []
+
+    def spy(fixture, trace):  # what a grader receives
+        graded.append(fixture)
+        return 0.0
+
+    from dataclasses import replace
+
+    from rubricator.evaluation import Metric
+
+    fixtures = [replace(f, expected={"answer": "the key"}) for f in _shipped()]
     subject = wholerun_subject(make_step, build_verbs=build_verbs, name="playback", version="1")
-    run_suite(_shipped(), WHOLE_RUN_SUITE, subject=subject, seed=1)
+    run_suite(fixtures, (*WHOLE_RUN_SUITE, Metric("spy", 1, "nightly", spy, "spy")), subject=subject, seed=1)
     assert len(seen) == 2
     for fixture in seen:
         assert set(fixture.meta) == {"user"} and fixture.expected == {} and len(fixture.sources) == 3
+    (full,) = graded  # the graders keep the whole fixture
+    assert full.expected == {"answer": "the key"} and {"scoped", "setAside", "gaps"} <= set(full.meta)
