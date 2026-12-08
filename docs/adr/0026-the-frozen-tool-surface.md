@@ -403,7 +403,7 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 
 - **Status:** accepted
 - **Date:** 2026-12-04
-- **Deciders:** Thor Whalen. The issue's own triage calls this a design question an agent can settle; recorded on the recommendation (owner instruction of 2026-12-04, "for the decisions: use recommended"), not ratified in a separate decision. Reversible: a row can be added later, and the measurement below says what it costs.
+- **Deciders:** Thor Whalen. The issue's own triage calls this a design question an agent can settle; recorded on the recommendation (the maintainer took the recommended options on 2026-12-04), not ratified in a separate decision. Reversible: a row can be added later, and the measurement below says what it costs.
 
 **The question.** #246 shipped `rubricator.tools.importing.analysis_import` and `rubricator import FILE`. A connector user who hands Claude a colleague's file still cannot import it without a terminal. Options: (a) a tool row taking the whole document as an argument; (b) a row taking a path or URI the server reads; (c) a resource or upload path; (d) nothing yet.
 
@@ -465,7 +465,7 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 
 - **Status:** accepted
 - **Date:** 2026-12-05
-- **Deciders:** Thor Whalen ("For the decisions: use recommended", owner, 2026-12-04; the schema side was request 17, accepted in comparanda#307; additive and reversible)
+- **Deciders:** Thor Whalen (2026-12-04, taken as recommended; the schema side was request 17, accepted in comparanda#307; additive and reversible)
 
 **One input addition.** The cell gains `confidence`, an optional closed `high | medium | low`: the quality of the evidence behind a score, as ADR-0006 defines it, never the model's certainty (ADR-0012 keeps `certainty` out of a delivered analysis, so it has no field here). It lands on the stored assertion, in comparanda schema v2's `Assertion.confidence` (request 17, comparanda#307, vendored in #310); a document carrying one is stamped version 2 (3 when it also carries `dependsOn`) by the reads that hand it out, and one that never uses it stays at 1. Property order keeps reasoning before value: `confidence` follows `dependsOn` and precedes `value` (ADR-0013).
 
