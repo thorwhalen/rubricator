@@ -177,3 +177,11 @@ def test_a_merge_whose_reason_starts_like_its_code_is_recorded_once(store) -> No
     first = store.frame("a")["rejectedCriteria"]
     again = criteria_reject(store, analysis_id="a", at=AT, rejected=[one])
     assert again["written"] == 0 and store.frame("a")["rejectedCriteria"] == first
+
+
+def test_a_stored_entry_that_is_not_an_object_is_kept_and_counted_as_unspecified(store) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = ["junk"]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert out["total"] == 2 and {"code": "unspecified", "count": 1} in out["byCode"]

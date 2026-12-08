@@ -837,7 +837,7 @@ def criteria_reject(
     _put_frame(store, analysis_id, frame)
     counts: dict[str, int] = {}
     for e in frame["rejectedCriteria"]:
-        code = reject_code_of(e)
+        code = reject_code_of(e) if isinstance(e, Mapping) else "unspecified"  # a stored entry is kept as found
         counts[code] = counts.get(code, 0) + 1
     total = len(frame["rejectedCriteria"])
     return {
