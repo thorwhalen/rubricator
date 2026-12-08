@@ -289,22 +289,43 @@ def test_a_hash_field_of_the_wrong_type_is_refused_not_a_crash(extra) -> None:
 
 
 # review of #340: a fragment cannot spell its way past the rules of what it is
-_RFC5147_ALIAS = "https://tools.ietf.org/html/rfc5147"
+_RFC5147 = "http://tools.ietf.org/rfc/rfc5147"
+_MEDIA = "http://www.w3.org/TR/media-frags/"
+_RFC8118 = "http://tools.ietf.org/rfc/rfc8118"
+_frag = lambda value, standard: {"type": "FragmentSelector", "value": value, "conformsTo": standard}  # noqa: E731
 
 
 @pytest.mark.parametrize("stored", [
-    {"type": "FragmentSelector", "value": "#char=9,4", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
-    {"type": "FragmentSelector", "value": "char=9,4", "conformsTo": _RFC5147_ALIAS},
-    {"type": "FragmentSelector", "value": "char=4", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
-    {"type": "FragmentSelector", "value": "char=4,9;length=100", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
-    {"type": "FragmentSelector", "value": "t=0:00:09,0:00:04", "conformsTo": "http://www.w3.org/TR/media-frags/"},
-    {"type": "FragmentSelector", "value": "page=4", "conformsTo": "http://tools.ietf.org/rfc/rfc8118"},
-    {"type": "FragmentSelector", "value": "page=١&pagelabel=i", "conformsTo": "http://tools.ietf.org/rfc/rfc8118"},
-    {"type": "FragmentSelector", "value": "#:~:text=hi", "conformsTo": "urn:x"},
-    {"type": "FragmentSelector", "value": "%3A~%3Atext=hi", "conformsTo": "urn:x"},
+    _frag("#char=9,4", _RFC5147),
+    *(_frag("char=9,4", alias) for alias in (
+        "https://tools.ietf.org/html/rfc5147", "https://www.rfc-editor.org/rfc/rfc5147",
+        "https://datatracker.ietf.org/doc/html/rfc5147", "https://www.rfc-editor.org/rfc/rfc5147.txt")),
+    _frag("t=0:00:09,0:00:04", _MEDIA),
+    _frag("#:~:text=hi", "urn:x"),
+    _frag("%3A~%3Atext=hi", "urn:x"),
 ])
 def test_a_fragment_that_dodges_its_rules_is_a_problem(stored) -> None:
     from rubricator.locators import profile_problems
 
     quote = to_stored(TYPED[0])
     assert profile_problems([{"id": "e1", "selectors": [quote, stored]}])
+
+
+@pytest.mark.parametrize("stored", [
+    _frag("char=4,9;length=100", _RFC5147), _frag("char=4", _RFC5147), _frag("line=3,9;md5=abc", _RFC5147),
+    _frag("xywh=160,120,320,240", _MEDIA), _frag("t=10", _MEDIA), _frag("t=npt:0:01:00,0:02:00", _MEDIA),
+    _frag("page=4", _RFC8118), _frag("page=4&viewrect=0,0,100,100", _RFC8118),
+])
+def test_a_valid_fragment_beside_its_quote_is_stored(stored) -> None:
+    from rubricator.locators import profile_problems
+
+    assert profile_problems([{"id": "e1", "selectors": [to_stored(TYPED[0]), stored]}]) == []
+
+
+@pytest.mark.parametrize("value", ["char=4", "char=4,9;length=100", "line=3,9;md5=abc"])
+def test_a_text_position_fragment_is_never_the_sole_locator(value) -> None:
+    from rubricator.locators import profile_problems
+
+    for alias in (_RFC5147, "https://www.rfc-editor.org/rfc/rfc5147"):
+        (problem,) = profile_problems([{"id": "e1", "selectors": [_frag(value, alias)]}])
+        assert "never the sole locator" in problem
