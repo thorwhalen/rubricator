@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Protocol, Sequence
 
-from rubricator.evaluation.counter_probe import is_cited, lexical_counter_probe
+from rubricator.evaluation.counter_probe import lexical_counter_probe, uncited
 from rubricator.evaluation.discrimination import cell_levels, has_value, live_cells
 from rubricator.evaluation.harness import Fixture, Metric
 from rubricator.tools.citations import VERDICTS_VERBATIM, check_citation, numeric_claims, polarity_mismatch
@@ -321,13 +321,14 @@ def counter_evidence_metric(checker: Checker, probe: CounterProbe, *, k: int = D
         for claim, _, assertion in statements:
             cited = [q for r in assertion.get("evidence") or () if (q := _quote(r))]
             for passage in list(probe(fixture, claim, k))[:k]:
-                if is_cited(passage, cited):
+                # only what the cell does not already cite can be a contradiction it missed
+                if not (rest := uncited(passage, cited)):
                     continue
-                if checker.contradicts(claim, passage):
+                if checker.contradicts(claim, rest):
                     missed += 1
                     break
         return _share(missed, len(statements))
-    return Metric(f"counter_evidence_missed@{k}", version=2, tier="release", measure=measure,
+    return Metric(f"counter_evidence_missed@{k}", version=3, tier="release", measure=measure,
                   description=f"Share of statements the top {k} counter-retrieved passages contradict while uncited. Probe: {getattr(probe, '__name__', 'unnamed')}. Report only, never gated.")
 
 
