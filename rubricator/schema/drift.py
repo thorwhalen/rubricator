@@ -11,8 +11,8 @@ tool layer has no network) and a test needs no network; the fetching lives in
 
 >>> drift({v: PINS[f"comparanda.v{v}.json"].sha256 for v in EMITS})
 []
->>> drift({1: "0" * 64, 4: "1" * 64})  # doctest: +ELLIPSIS
-['version 1: the companion publishes a different file than the vendored pin; ...', 'version 4 is published by the companion and is not vendored; ...', 'version 2 is vendored but ...', 'version 3 is vendored but ...']
+>>> drift({1: "0" * 64, 99: "1" * 64})  # doctest: +ELLIPSIS
+['version 1: the companion publishes a different file than the vendored pin; ...', 'version 99 is published by the companion and is not vendored; ...', 'version 2 is vendored but ...', 'version 3 is vendored but ...', 'version 4 is vendored but ...']
 """
 
 from __future__ import annotations

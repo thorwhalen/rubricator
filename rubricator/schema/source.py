@@ -40,7 +40,7 @@ __all__ = [
 #: §3.3). A set, never a range: a range silently claims a version nobody tested.
 #: Adding a version means vendoring and pinning its file (:mod:`rubricator.schema.pins`),
 #: which :func:`published_schema_text` and a test hold to this set.
-EMITS: frozenset[int] = frozenset({1, 2, 3})
+EMITS: frozenset[int] = frozenset({1, 2, 3, 4})
 
 SUPPORTED_SCHEMA_VERSIONS: tuple[int, ...] = tuple(sorted(EMITS))
 
@@ -51,10 +51,10 @@ def published_schema_text(version: int) -> str:
 
     >>> published_schema_text(1)[:1]
     '{'
-    >>> published_schema_text(4)
+    >>> published_schema_text(99)
     Traceback (most recent call last):
         ...
-    ValueError: no comparanda schema version 4 in this build; it supports 1, 2, 3.
+    ValueError: no comparanda schema version 99 in this build; it supports 1, 2, 3, 4.
     """
     if version not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError(
@@ -405,7 +405,7 @@ def emit_version(document: dict[str, Any]) -> int:
     >>> emit_version({"id": "x", "subject": {"question": "which?"}, "bogus": 1})  # doctest: +ELLIPSIS
     Traceback (most recent call last):
         ...
-    ValueError: no emittable schema version (1, 2, 3) expresses this document; against 1: $: Additional properties are not allowed ('bogus' was unexpected) | against 2: ...
+    ValueError: no emittable schema version (1, 2, 3, 4) expresses this document; against 1: $: Additional properties are not allowed ('bogus' was unexpected) | against 2: ...
     """
     found_version = required_version(document, fallback=-1)
     if found_version != -1:

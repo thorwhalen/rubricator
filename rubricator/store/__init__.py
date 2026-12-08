@@ -458,6 +458,9 @@ class AnalysisStore:
     (False, {})
     """
 
+    #: The corpus record whose presence says a rendition was written by an agent (ADR-0015).
+    AGENT_PRODUCED = "agent-produced"
+
     blobs: BytesStore
     now: Clock = system_clock
     retention_days: int = RETENTION_DAYS
@@ -701,12 +704,12 @@ class AnalysisStore:
         from rubricator.merge import merge_contributions, stamp_version
 
         overrides: list[str] = []
-        document = stamp_version(merge_contributions(
+        document = stamp_version(self._project_markers(analysis_id, merge_contributions(
             self.frame(analysis_id),
             self.contributions(analysis_id),
             renditions=self.renditions(analysis_id),
             overrides=overrides,
-        ))
+        )))
         _warn_overrides(overrides)
         return document
 
@@ -796,7 +799,7 @@ class AnalysisStore:
         from rubricator.merge import stamp_version
 
         _warn_overrides(overrides)
-        return stamp_version(merged), skipped
+        return stamp_version(self._project_markers(analysis_id, merged)), skipped
 
     def mergeable_contributions(
         self, analysis_id: str, *, frame: Mapping[str, Any] | None = None
@@ -1015,7 +1018,8 @@ class AnalysisStore:
 
         A file that does not parse is kept as ``{"unreadable": True}`` rather than
         skipped: for the agent-produced marker, presence is the fact, and a damaged
-        marker must still mark.
+        marker must still mark. A rendition that says ``agentProduced`` itself (an
+        imported document's, schema version 4) holds the marker too.
         """
         self._require(analysis_id)
         prefix = f"analyses/{analysis_id}/corpus/"
@@ -1029,16 +1033,72 @@ class AnalysisStore:
             if not isinstance(record, dict):
                 record = {"unreadable": True}
             records.setdefault(rendition_id, {})[name] = record
+        for rendition_id, reasons in self._declared_agent_produced(analysis_id).items():
+            records.setdefault(rendition_id, {}).setdefault(
+                self.AGENT_PRODUCED, {"renditionId": rendition_id, "reasons": reasons})
         return records
 
+    def _declared_agent_produced(self, analysis_id: str) -> dict[str, list[str]]:
+        """The renditions, in the frame or their own file, that carry ``agentProduced``.
+
+        The key's presence marks, whatever it holds: a damaged marker must still mark.
+        """
+        def renditions():
+            prefix = f"analyses/{analysis_id}/renditions/"
+            for key in (self.frame_key(analysis_id), *sorted(self._keys(prefix))):
+                try:
+                    document = self._read(key)
+                except (ValueError, UnicodeDecodeError, KeyError):
+                    continue  # an unreadable file is reported by the reads that need it
+                if not isinstance(document, dict):
+                    continue
+                if key.startswith(prefix):
+                    yield document
+                elif isinstance(document.get("renditions"), list):
+                    yield from document["renditions"]
+
+        found: dict[str, list[str]] = {}
+        for rendition in renditions():
+            if isinstance(rendition, dict) and isinstance(rendition.get("id"), str):
+                if "agentProduced" in rendition:
+                    held = rendition["agentProduced"]
+                    reasons = held.get("reasons") if isinstance(held, dict) else None
+                    found[rendition["id"]] = (
+                        [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else [])
+        return found
+
+    def _project_markers(self, analysis_id: str, document: dict[str, Any]) -> dict[str, Any]:
+        """Write each marker file onto its rendition in a merged read (schema version 4, #200).
+
+        The files stay the record: nothing here is written back.
+        """
+        marked = self.corpus_record_ids(analysis_id, self.AGENT_PRODUCED)
+        if not marked:
+            return document
+        records = self.corpus_records(analysis_id)
+
+        def _marked(rendition: Any) -> Any:
+            if not isinstance(rendition, dict) or rendition.get("id") not in marked:
+                return rendition
+            record = records.get(rendition["id"], {}).get(self.AGENT_PRODUCED, {})
+            reasons = record.get("reasons")
+            reasons = [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else []
+            return {**rendition, "agentProduced": {"reasons": reasons}}
+
+        document["renditions"] = [_marked(r) for r in document.get("renditions", [])]
+        return document
+
     def corpus_record_ids(self, analysis_id: str, record: str) -> set[str]:
-        """The renditions holding a ``record`` file, found by key alone: nothing is parsed."""
+        """The renditions holding a ``record``: its file, found by key, or the rendition's own field."""
         self._require(analysis_id)
         prefix, suffix = f"analyses/{analysis_id}/corpus/", f"/{record}.json"
-        return {
+        found = {
             k[len(prefix):-len(suffix)] for k in self._keys(prefix)
             if k.endswith(suffix) and "/" not in k[len(prefix):-len(suffix)]
         }
+        if record == self.AGENT_PRODUCED:
+            found |= set(self._declared_agent_produced(analysis_id))
+        return found
 
     def put_corpus_record(
         self, analysis_id: str, rendition_id: str, record: str, document: dict[str, Any]

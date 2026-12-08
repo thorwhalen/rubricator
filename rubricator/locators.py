@@ -287,25 +287,21 @@ def selector_to_dict(selector: Selector) -> dict[str, Any]:
 
 
 def to_stored(selector: Selector) -> dict[str, Any]:
-    """The selector in the shape comparanda v1 stores, or a refusal when v1 has no lossless slot.
+    """The selector in the shape comparanda stores it.
 
-    v1 names two of the profile's selectors differently and has no slot at all
-    for a page label or a fragment. Mapping a :class:`PageSelector` onto
-    ``PageRegionSelector`` would drop the label -- the trap the profile exists to
-    prevent -- so both are refused until the contract carries them (#173).
+    Only ``MediaTimeSelector`` is named differently there. ``PageSelector`` and
+    ``FragmentSelector`` need schema version 4 (#173), which a document carrying
+    one is then stamped with. An empty ``conformsTo`` is left out.
 
     >>> to_stored(MediaTimeSelector(1.5, 2))
     {'type': 'TimeRangeSelector', 'startSeconds': 1.5, 'endSeconds': 2}
+    >>> to_stored(PageSelector(3, "iv"))
+    {'type': 'PageSelector', 'index': 3, 'label': 'iv'}
     """
-    if isinstance(selector, (TextQuoteSelector, TextPositionSelector, LineRangeSelector)):
-        return selector_to_dict(selector)
     if isinstance(selector, MediaTimeSelector):
         return {"type": "TimeRangeSelector", "startSeconds": selector.start,
                 "endSeconds": selector.end}
-    raise ValueError(
-        f"{type(selector).__name__} has no lossless slot in comparanda v1's stored selectors "
-        "(#173); keep the TextQuoteSelector, which every text-layer reference carries anyway"
-    )
+    return {k: v for k, v in selector_to_dict(selector).items() if v is not None}
 
 
 # -- fragments ---------------------------------------------------------------------------------
@@ -391,7 +387,21 @@ _AS_PROFILE = {
     "LineRangeSelector": lambda s: LineRangeSelector(s.get("startLine"), s.get("endLine")),
     "TimeRangeSelector": lambda s: MediaTimeSelector(s.get("startSeconds"), s.get("endSeconds")),
     "PageRegionSelector": lambda s: _page_region(s),
+    "PageSelector": lambda s: selector_from_dict(s),
+    "FragmentSelector": lambda s: _stored_fragment(s),
 }
+
+
+def _stored_fragment(stored: Mapping[str, Any]) -> Selector:
+    """The selector a stored fragment really is, so it meets that type's own rules.
+
+    A fragment is only another spelling: ``char=9,4`` is a reversed position, and
+    stays one. (A text fragment is refused by the caller, whatever it says it conforms to.)
+    """
+    fragment = selector_from_dict(stored)
+    known = next((k for k in (RFC_5147, RFC_8118, MEDIA_FRAGMENTS)
+                  if _same_standard(fragment.conforms_to, k)), fragment.conforms_to)
+    return from_fragment(FragmentSelector(fragment.value.strip(), known))
 
 
 #: Float rounding allowed past the page's edge (``0.7 + 0.3`` is not exactly 1 in floats).
@@ -459,7 +469,10 @@ def _hash_problems(ref: Mapping[str, Any]) -> list[str]:
 
 
 def _same_standard(a: Any, b: str) -> bool:
-    return isinstance(a, str) and a.rstrip("/") == b.rstrip("/")
+    def folded(uri: str) -> str:
+        return uri.strip().casefold().replace("http://", "https://", 1).rstrip("/")
+
+    return isinstance(a, str) and folded(a) == folded(b)
 
 
 def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
@@ -487,19 +500,23 @@ def profile_problems(evidence: Iterable[Mapping[str, Any]]) -> list[str]:
                 "stored beside it as a second locator; drop the FragmentSelector (ADR-0014)"
                 for s in selectors
                 if s.get("type") == "FragmentSelector"
-                and _same_standard(s.get("conformsTo"), TEXT_FRAGMENTS)]
+                and (_same_standard(s.get("conformsTo"), TEXT_FRAGMENTS)
+                     or str(s.get("value", "")).strip().startswith(":~:"))]
         out += [f"{where}: {p}" for p in _hash_problems(ref)]
         valid: list[str] = []
+        decoded: list[str] = []  # the type a fragment spells, which its rules apply to
         for selector, kind in zip(selectors, kinds):
             if kind not in _AS_PROFILE:
                 continue
             try:
-                _AS_PROFILE[kind](selector)
+                typed = _AS_PROFILE[kind](selector)
                 valid.append(kind)
+                if kind == "FragmentSelector":
+                    decoded.append(type(typed).__name__)
             except (ValueError, TypeError) as refused:
                 out.append(f"{where}: {kind} is outside the locator profile: {refused}")
         out += [f"{where}: a {kind} is a hint that may go stale and is never the sole locator; "
                 "add the TextQuoteSelector for the same span (ADR-0014)"
-                for kind in dict.fromkeys(kinds)
+                for kind in dict.fromkeys([*kinds, *decoded])
                 if kind in _TEXT_ADDRESSED and "TextQuoteSelector" not in valid]
     return out

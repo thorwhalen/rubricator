@@ -476,3 +476,9 @@ The frozen `rubricator://missingness-codes` names no analysis, so it serves the 
 **Not changed.** `measures_mark_missing` takes none. The `score-cell` and `score-column` prompts still emit `confidence` beside the cell; moving it into the cell is a prompt change and needs an evaluation run: [#320](https://github.com/thorwhalen/rubricator/issues/320).
 
 **Re-measured? No.** No provider key was used, so there is no token count. The definitions change by 174 bytes (a property, one contract sentence, one failure clause); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 31,112 bytes, digest `ee85977fca14`; the whole surface, 24 tools, 33,733 bytes, digest `4845a726f423`) and still names #199, which owes the count.
+
+## Amendment 2026-12-08: page and fragment selectors (schema version 4, #173)
+
+`measures_write`'s evidence selectors accept `PageSelector{index, label}` and `FragmentSelector{value, conformsTo}`, which comparanda's schema version 4 stores. The locator profile (ADR-0014) checks them as it checks the others, and a document carrying one is stamped version 4.
+
+**Re-measured? No.** No provider key was used, so there is no token count. The definitions grow by 410 bytes (two selector shapes); `AWAITING_MEASUREMENT` in `frozen.py` pins what is now served (21 advertised tools, 31,522 bytes, digest `c421b4159213`; the whole surface 34,143 bytes, digest `2dce68e00b34`). Still owed under #199.

@@ -27,9 +27,10 @@ each mechanical here:
   caller says. The marker is a file whose presence is the fact; nothing clears it.
 
 The rendition itself merges into the analysis document's ``renditions`` (it is
-comparanda v1's ``Rendition``); what v1 has no slot for -- the spans, whether
-normalisation cleaned the text, the marker -- is kept beside it as corpus
-records (see :mod:`rubricator.store`).
+comparanda's ``Rendition``); what it has no slot for -- the spans, whether
+normalisation cleaned the text -- is kept beside it as corpus records, and so is
+the marker, which a read writes onto the rendition as ``agentProduced`` (schema
+version 4; see :mod:`rubricator.store`).
 
 >>> chunk_spans("one two three four", window_chars=9, overlap_chars=0)
 [(0, 7), (8, 13), (14, 18)]
@@ -99,7 +100,7 @@ TOKEN_ESTIMATE_RULE = (
 
 #: The names of the two corpus records kept beside a rendition.
 INGEST_RECORD = "ingest"
-MARKER_RECORD = "agent-produced"
+MARKER_RECORD = AnalysisStore.AGENT_PRODUCED
 
 #: Where an inline source's original is: nowhere but the text itself.
 _INLINE_LOCATOR = "inline"
@@ -659,10 +660,15 @@ def agent_produced_names(store: AnalysisStore, analysis_id: str) -> dict[str, st
     marked = store.corpus_record_ids(analysis_id, MARKER_RECORD)
     if not marked:
         return {}
-    names = {rid: rid for rid in marked}
     frame = store.frame(analysis_id)
+    return marked_names(marked, [*frame.get("renditions", []), *store.renditions(analysis_id)])
+
+
+def marked_names(marked: set[str], renditions: list[Any]) -> dict[str, str]:
+    """:func:`agent_produced_names` over renditions in hand, ``marked`` being the marked ids."""
+    names = {rid: rid for rid in marked}
     by_locator: dict[str, set[str]] = {}
-    for r in [*frame.get("renditions", []), *store.renditions(analysis_id)]:
+    for r in renditions:
         if not isinstance(r, dict) or not isinstance(r.get("id"), str):
             continue
         names.setdefault(r["id"], "")  # known and unmarked: a renditionId naming it decides
