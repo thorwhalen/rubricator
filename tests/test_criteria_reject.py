@@ -147,3 +147,33 @@ def test_an_old_entry_is_migrated_and_the_frame_stamped_even_when_nothing_new_is
     store.put_frame("a", frame)
     out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "Brand", "code": "means-objective", "reason": "why"}])
     assert out["written"] == 0 and store.frame("a")["schemaVersion"] == 2
+
+
+def test_a_v2_code_is_recorded_on_a_frame_holding_a_tolerated_problem(store) -> None:
+    frame = store.frame("a")
+    frame["alternatives"][0]["url"] = "http://x"  # a problem stored before its check, tolerated on write
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert out["written"] == 1 and store.frame("a")["schemaVersion"] >= 2
+
+
+def test_stored_rejects_that_differ_in_any_field_are_all_kept(store) -> None:
+    criteria_set(store, analysis_id="a", criteria=[
+        {"id": "speed", "label": "Speed", "anchors": ANCHORS}, {"id": "tempo", "label": "Tempo", "anchors": ANCHORS}])
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [
+        {"label": "Pace", "reason": "same", "reasonCode": "merged", "mergedIntoId": "speed", "proposedBy": "alice"},
+        {"label": "Pace", "reason": "same", "reasonCode": "merged", "mergedIntoId": "tempo", "proposedBy": "bob"},
+    ]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "Z", "code": "user-rejected", "reason": "z"}])
+    assert out["total"] == 3
+    assert [e.get("mergedIntoId") for e in store.frame("a")["rejectedCriteria"]] == ["speed", "tempo", None]
+
+
+def test_a_merge_whose_reason_starts_like_its_code_is_recorded_once(store) -> None:
+    one = {"label": "Pace", "code": "merged-into", "reason": "merged-into: speed, really", "mergedIntoId": "speed"}
+    criteria_reject(store, analysis_id="a", at=AT, rejected=[one])
+    first = store.frame("a")["rejectedCriteria"]
+    again = criteria_reject(store, analysis_id="a", at=AT, rejected=[one])
+    assert again["written"] == 0 and store.frame("a")["rejectedCriteria"] == first

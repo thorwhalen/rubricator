@@ -766,7 +766,7 @@ def criteria_reject(
     already recorded, same label and reason, is not recorded twice.
     """
     from rubricator.ladder import (
-        REJECT_REASONS, migrate_rejection, reject_code_of, rejection_record,
+        REJECT_REASON_CODES, REJECT_REASONS, migrate_rejection, reject_code_of, rejection_record,
     )
     from rubricator.surface.frozen import REJECTED_CRITERION
 
@@ -806,15 +806,34 @@ def criteria_reject(
         ))
     if problems:
         raise ValueError("refused, nothing was written: " + "; ".join(problems))
-    seen: dict[tuple[Any, ...], Mapping[str, Any]] = {}
+    # The record only grows: every stored entry is kept (in the v2 shape). A pre-v2 entry is folded
+    # only into its exact migrated twin, every field equal, never into one that differs in any field.
+    kept: list[tuple[Any, bool]] = []  # (entry in the v2 shape, whether it was migrated)
     for e in frame.get("rejectedCriteria", []):
-        if isinstance(e, Mapping):
-            m = migrate_rejection(e)
-            seen.setdefault((str(m.get("label", "")).casefold(), m.get("reasonCode"), m.get("reason")), m)
-    stored = list(seen.values())
-    fresh = [e for e in new if (e["label"].casefold(), e["reasonCode"], e["reason"]) not in seen]
+        m = migrate_rejection(e) if isinstance(e, Mapping) else e
+        migrated = isinstance(e, Mapping) and m != e
+        if not any(m == other and (migrated or was) for other, was in kept):
+            kept.append((m, migrated))
+    stored = [m for m, _ in kept]
+
+    def key(e: Mapping[str, Any]) -> tuple[Any, ...]:
+        return str(e.get("label", "")).casefold(), e.get("reasonCode"), e.get("reason")
+
+    recorded = {key(e) for e in stored if isinstance(e, Mapping)}
+    # New entries go through the same migration, so the stored form is a fixed point: a merge whose own
+    # reason starts "merged-into: " would otherwise be rewritten, and recorded again, on the next call.
+    fresh = []
+    for e in map(migrate_rejection, new):
+        if key(e) not in recorded:
+            recorded.add(key(e))
+            fresh.append(e)
     frame["rejectedCriteria"] = [*stored, *fresh]
     _stamp_for_content(frame)
+    v2_codes = set(REJECT_REASON_CODES.values()) - {"merged"}  # the reason codes schema v1 lacks (#311)
+    if any(isinstance(e, Mapping) and e.get("reasonCode") in v2_codes for e in frame["rejectedCriteria"]):
+        # A frame no version accepts (a problem stored before its check) falls back to its declared
+        # version above; the v2 codes still need v2, whatever else the frame holds.
+        frame["schemaVersion"] = max(frame["schemaVersion"], 2)
     _put_frame(store, analysis_id, frame)
     counts: dict[str, int] = {}
     for e in frame["rejectedCriteria"]:
