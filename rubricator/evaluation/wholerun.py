@@ -84,6 +84,10 @@ class ScriptedUser:
     legitimately sends the run back a stage (a new criterion after the confirmation);
     ``takes_up`` one that asks for the set-aside cells. A turn where the assistant's next step has no
     reply gets ``idle`` ("Go on."), so a run that waits on a user with nothing to say still moves.
+
+    A reply fires when the step is *announced* (``Next: review``), before the assistant runs it:
+    a reply keyed on ``review`` is what the user says before the review, not after it. "Go on."
+    is never consent to take up set-aside criteria; only a reply marked ``takes_up`` is.
     """
 
     opening: str

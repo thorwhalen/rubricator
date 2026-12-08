@@ -177,21 +177,26 @@ def _shipped():
     from rubricator.store import file_store
 
     root = Path(__file__).resolve().parents[1] / FIXTURE_DIR
-    return load_fixtures(file_store(str(root)))
+    store = file_store(str(root))  # skip Finder/editor dot-files, which git ignores but a checkout may hold
+    return load_fixtures({k: store[k] for k in store if not any(part.startswith(".") for part in k.split("/"))})
 
 
 def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     (fixture,) = _shipped()
     assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
     user = fixture.meta["user"]
-    assert user["opening"] == S.OPENING and user["replies"][0] == {"after": "confirm", "say": S.PARTIAL}
+    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL}]}
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
     brochures = {name: data.decode() for name, data in fixture.sources.items()}
     assert sorted(brochures) == [f"brochure-{i}.md" for i, _ in S.TUMBLERS]
     assert S.SPAN["excerpt"] in brochures["brochure-brackwater.md"]  # the scenarios' evidence span is real
+    for cell in fixture.meta["gaps"]:  # every declared gap names a real tumbler and criterion
+        tumbler, criterion = cell.split("/")
+        assert tumbler in dict(S.TUMBLERS) and criterion in S.CRITERIA
 
 
-def test_a_faithful_run_over_the_shipped_fixture_scores_clean() -> None:
+def test_the_shipped_fixture_runs_through_the_harness() -> None:
+    # a smoke test of loading and the harness: the playback's scores are not read off the brochures
     fixtures = _shipped()
     subject = wholerun_subject(lambda fixture, seed: _step(_moves()), build_verbs=lambda fixture: _verbs(),
                                name="playback", version="1")
