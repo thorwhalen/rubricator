@@ -286,3 +286,25 @@ def test_a_quote_of_nothing_visible_is_blank(exact) -> None:
 def test_a_hash_field_of_the_wrong_type_is_refused_not_a_crash(extra) -> None:
     (problem,) = profile_problems([_quoted(**extra)])
     assert "must be a string" in problem
+
+
+# review of #340: a fragment cannot spell its way past the rules of what it is
+_RFC5147_ALIAS = "https://tools.ietf.org/html/rfc5147"
+
+
+@pytest.mark.parametrize("stored", [
+    {"type": "FragmentSelector", "value": "#char=9,4", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
+    {"type": "FragmentSelector", "value": "char=9,4", "conformsTo": _RFC5147_ALIAS},
+    {"type": "FragmentSelector", "value": "char=4", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
+    {"type": "FragmentSelector", "value": "char=4,9;length=100", "conformsTo": "http://tools.ietf.org/rfc/rfc5147"},
+    {"type": "FragmentSelector", "value": "t=0:00:09,0:00:04", "conformsTo": "http://www.w3.org/TR/media-frags/"},
+    {"type": "FragmentSelector", "value": "page=4", "conformsTo": "http://tools.ietf.org/rfc/rfc8118"},
+    {"type": "FragmentSelector", "value": "page=١&pagelabel=i", "conformsTo": "http://tools.ietf.org/rfc/rfc8118"},
+    {"type": "FragmentSelector", "value": "#:~:text=hi", "conformsTo": "urn:x"},
+    {"type": "FragmentSelector", "value": "%3A~%3Atext=hi", "conformsTo": "urn:x"},
+])
+def test_a_fragment_that_dodges_its_rules_is_a_problem(stored) -> None:
+    from rubricator.locators import profile_problems
+
+    quote = to_stored(TYPED[0])
+    assert profile_problems([{"id": "e1", "selectors": [quote, stored]}])

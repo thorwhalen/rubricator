@@ -107,10 +107,10 @@ def test_the_schema_is_served_by_version_and_an_unsupported_one_is_refused():
 
     server = make_server(_runtime_with_corpus()[0])
     assert _read(server, "rubricator://schema/comparanda/1").content == published_schema_text(1)
-    for served in (2, 3):
+    for served in (2, 3, 4):
         assert _read(server, f"rubricator://schema/comparanda/{served}").content == published_schema_text(served)
     json.loads(published_schema_text(1))
-    for bad in ("4", "x"):
+    for bad in ("99", "x"):
         with pytest.raises(Exception, match="supports 1|whole number"):
             _read(server, f"rubricator://schema/comparanda/{bad}")
 
