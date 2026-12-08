@@ -22,7 +22,11 @@ small, but the direction is unambiguous and independently replicated across thre
 Crossref. Quotations from [5], [6], [10], [13]–[17] and [20]–[24] were verified against the sources
 character-for-character. Quotations from [7], [8], [11], [12], [19] and the body of [3] sat behind
 paywalls and could not be checked; each such claim is restated (2026-12-06, #42) in our own words, no longer depending on the
-unverified wording, and no unverified quotation remains in this file. One attribution was corrected (PrOACT
+unverified wording. Three exceptions remain: the three ISPOR [11] overlap examples in §4a, quoted from search
+snippets rather than the full report (see Open questions); Roy's three coherent-family property names in §3
+[12], attributed from secondary sources and not checked against the primary text (see reference 12); and the
+five-item Keeney & Raiffa 1976 [4] property list in §3, likewise attributed from secondary sources (see §3
+caveat (a) and Open questions). One attribution was corrected (PrOACT
 belongs to *Smart Choices* [25], not to the 1998 HBR article [8]) and one section pointer was
 corrected ([5] has no §8).
 
@@ -217,8 +221,8 @@ that PrOACT does not have and should. It is **not** the best source for the `pro
 itself: even swaps is a trade-off elicitation method operating on an already-populated consequence
 table, and trade-offs are precisely what `rubricator` hands back to the user rather than resolving
 (comparanda ADR-0015). **Recommendation: keep PrOACT as the stage frame; take one thing from the
-consequence-table discipline into `propose-criteria` — that every criterion must be expressible "using
-consistent terms" across every alternative, which is the operationality check in its most usable
+consequence-table discipline into `propose-criteria` — that every criterion must be expressible in the
+same terms across every alternative, which is the operationality check in its most usable
 form; leave even swaps out of v1.**
 
 **REASONING, not evidence.** Two even-swaps primitives nonetheless earn their place. *Irrelevance*
@@ -559,7 +563,7 @@ Required (a criterion missing any of these is not scoreable and `propose-criteri
 | `level` | nominal / ordinal / interval / ratio | comparanda ADR-0003 |
 | `preference` | increasing / decreasing / target / ordered / none — stable across the whole range | DCLG §7.3.4.7 [5]; comparanda |
 | `attribute_type` | `natural` \| `constructed` \| `proxy`, and `proxy_of` when proxy | Keeney & Gregory [3] |
-| `scale` | For ordinal: one descriptor per level, each an **observable condition**, no bare value words | Jonsson & Svingby [19]; Keeney *measurable* [1] |
+| `scale` | For ordinal: one descriptor per level, each an **observable condition**, no bare value words | Keeney *measurable* [1]; our design reasoning (Jonsson & Svingby [19] for the direction only) |
 | `evidence_rule` | What counts as support for a score on this criterion, and what does not | ADR-0006 |
 | `missing_rule` | The condition under which the correct answer is a qualified `unknown` rather than a score | ADR-0006 (see below) |
 | `exclusions` | What this criterion explicitly does **not** cover, naming the sibling criteria it is most likely to be confused with | DCLG double counting [5]; §4b output |
@@ -779,7 +783,7 @@ because splitting bias is invisible otherwise.
 4. [Decisions with Multiple Objectives: Preferences and Value Tradeoffs — Keeney & Raiffa (1976; Cambridge University Press edition 1993)](https://doi.org/10.1017/CBO9781139174084)
 5. [Multi-criteria analysis: a manual — Dodgson, Spackman, Pearman & Phillips (2009), Department for Communities and Local Government](https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/7612/1132618.pdf) — all §5.4.x, §6.2.12, §7.3.4.7 and glossary quotations are verbatim from this PDF.
 6. [An Introductory Guide to Multi-Criteria Decision Analysis (MCDA) — UK Government Analysis Function](https://analysisfunction.civilservice.gov.uk/policy-store/an-introductory-guide-to-mcda/)
-7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance quoted in §2. Metadata confirmed via Crossref; the article is paywalled and the even-swaps description in §2 is **our paraphrase**, with no wording quoted from it.
+7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance described in §2. Metadata confirmed via Crossref; the article is paywalled and the even-swaps description in §2 is **our paraphrase**, with no wording quoted from it.
 8. [Even Swaps: A Rational Method for Making Trade-offs — Hammond, Keeney & Raiffa (1998), Harvard Business Review, March–April 1998](https://hbr.org/1998/03/even-swaps-a-rational-method-for-making-trade-offs) — the consequence table. Paywalled; the consequence-table description in §2 is **our paraphrase**, with no wording quoted from it. This article is **not** the source of PrOACT — see [25].
 9. [The magical number seven, plus or minus two: Some limits on our capacity for processing information — Miller (1956), Psychological Review 63(2):81–97](https://doi.org/10.1037/h0043158)
 10. [Multi-Criteria Decision Analysis (MCDA/MCDM) — 1000minds](https://www.1000minds.com/decision-making/what-is-mcdm-mcda)

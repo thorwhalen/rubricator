@@ -205,7 +205,7 @@ Carried forward. Ordered by value; the first three are the cheap experiments tha
 15. **Does corpus normalisation break span checkability?** *Settled by* a Phase 1 decision, not an
     experiment — cite into a persisted normalised rendition served as a resource, or maintain an
     offset map back to the source. Either is fine; leaving it undecided is not.
-16. **Which quotations remain unverified?** *Settled (#42, 2026-12-06):* none. Without library access the paywalled wording could not be confirmed from open sources, so every claim that depended on it is restated in our own words (or cited for its direction only) and each UNVERIFIED marker is gone. Anyone with library access may still quote the originals; nothing in the evidence base now depends on it.
+16. **Which quotations remain unverified?** *Partly settled (#42, 2026-12-06):* the paywalled even-swaps, consequence-table and rubric-reliability wording is no longer quoted; those claims are restated in our own words or cited for their direction only. Still unverified in full: the ISPOR overlap examples (quoted from search snippets), ICD 203 and the IPCC guidance note (described from secondary sources), Keeney & Raiffa 1976's exact property list, Stevens 1946 (paraphrased), Roy's coherent-family property names (r1), and the CDC GRADE handbook page (r2, HTTP 403). See `findings-method.md` open question 16.
 17. **Which dev skills does the analysis workflow need (R38)?** *Settled, not as dev skills.*
     `method.md` §6 asked for four agent-facing skills — running an analysis end to end, adding a
     criterion to an existing analysis, re-scoring one criterion against new evidence, auditing an
