@@ -204,7 +204,7 @@ Working notes: [`sections/r2-rubrics-and-calibration.md`](./sections/r2-rubrics-
 
 **Finding — anchors help, less than the folklore claims.** The standard citation is Jonsson &
 Svingby's review [13], cited for the direction that rubrics can raise scoring reliability; its
-wording is paywalled, so nothing is quoted from it and no further claim rests on it. A 2026 within-subjects experiment over 274 essays puts numbers on it: scoring approach
+wording is paywalled, so nothing is quoted from it and no further claim rests on it. A 2026 within-subjects experiment over 274 essays puts numbers on what anchors do: scoring approach
 (holistic vs analytic) was **not** significant, while assessor experience and scale descriptor type
 both were; inter-rater ICC rose from 0.425–0.490 to 0.439–0.646 with analytic descriptors — an
 average gain of about +0.11 ICC across rater pairings, on overlapping intervals [14]. The lever the
@@ -1194,13 +1194,14 @@ What the research did not settle, and what would settle it. Ordered by value.
     the cleaned text and not the source a reader opens (§6). **Settled by** a Phase 1 decision, not an
     experiment — cite into a persisted normalised rendition served as an MCP resource, or maintain an
     offset map back to the source. Either is fine; leaving it undecided is not.
-16. **Sources that could not be verified.** Several load-bearing quotations sit behind paywalls or bot
-    protection and are marked at the point of use in the section files: Jonsson & Svingby's
-    rubric-reliability conclusion and study count [13], Stevens 1946 (paraphrased, not quoted) [53],
-    ICD 203 and the IPCC uncertainty guidance note (both HTTP 403, described from corroborating
-    secondary sources) [27], Keeney & Raiffa 1976's exact property list, the ISPOR checklist [10], and
-    the even-swaps and consequence-table fragments [11][12]. Their bibliographic metadata is confirmed;
-    someone with library access should check the quotations before these are treated as citable.
+16. **Sources that could not be verified.** *Partly settled (#42, 2026-12-06):* the paywalled
+    wording of Jonsson & Svingby [13] and of the even-swaps and consequence-table sources [11][12] is
+    no longer quoted; those claims are restated in our own words or cited for their direction only.
+    Still resting on sources we could not read in full: the ISPOR overlap examples [10] (quoted from
+    search snippets), ICD 203 and the IPCC uncertainty guidance note (both HTTP 403, described from
+    corroborating secondary sources) [27], Keeney & Raiffa 1976's exact property list, and Stevens
+    1946 (paraphrased, not quoted) [53]. Someone with library access should check these before they
+    are treated as citable.
 
 ---
 

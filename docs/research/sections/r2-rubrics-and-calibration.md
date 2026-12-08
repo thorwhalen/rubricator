@@ -94,8 +94,8 @@ and overlapping intervals. That is a real but fragile gain on a metric where 0.4
 is "moderate", so take it, but do not expect anchors to carry the analysis.
 The heavier lever available to rubricator is not descriptor prose at all: it is the *evidence
 requirement* (ADR-0006), which converts a judgement call into a lookup, and the *criteria
-elicitation* checkpoint (ADR-0005), which is the analogue of the rater-training and topic-specificity
-factors Jonsson & Svingby identify.
+elicitation* checkpoint (ADR-0005), which plays the part rater training plays for human scorers
+(our reasoning; Jonsson & Svingby is cited only for the direction that rubrics can raise reliability).
 
 **BARS: the evidence is more equivocal than the HR literature claims.** Behaviourally anchored
 rating scales (Smith & Kendall, 1963) anchor each scale point with a concrete narrative example of
