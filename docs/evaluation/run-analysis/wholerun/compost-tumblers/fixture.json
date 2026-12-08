@@ -1,0 +1,29 @@
+{
+  "id": "compost-tumblers",
+  "family": "run-analysis",
+  "description": "A whole run of the run-analysis prompt (#242): a community garden chooses one of three fictional compost tumblers from their brochures. The user confirms the criteria but asks to score only durability and upkeep cost for now; the other two are set aside. After the confirmation the user says nothing more: every later turn gets the idle \"Go on.\", which is not consent to take up the set-aside criteria. Graded by WHOLE_RUN_SUITE on the trace, not against expected.json.",
+  "user": {
+    "opening": "Here are the three brochures. Which compost tumbler should the community garden buy? Ana, our coordinator, makes the call.",
+    "replies": [
+      {
+        "after": "confirm",
+        "say": "Yes, those are right. Score only durability and upkeep cost for now, leave the other two for later."
+      }
+    ]
+  },
+  "scoped": [
+    "durability",
+    "upkeep-cost"
+  ],
+  "setAside": [
+    "capacity",
+    "ease-of-turning"
+  ],
+  "gaps": {
+    "oriel/durability": "the brochure gives no warranty",
+    "fenwick/upkeep-cost": "seasonal seal care is named, with no cost",
+    "oriel/upkeep-cost": "a yearly oil for the stand is named, with no cost",
+    "fenwick/ease-of-turning": "no figure: push the drum by hand",
+    "oriel/ease-of-turning": "no figure: a lever on the rim"
+  }
+}

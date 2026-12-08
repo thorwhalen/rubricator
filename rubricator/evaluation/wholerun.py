@@ -30,7 +30,7 @@ the parsed Stage / Scope / Next block.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from rubricator.evaluation.harness import Fixture, Metric, Subject
@@ -84,6 +84,10 @@ class ScriptedUser:
     legitimately sends the run back a stage (a new criterion after the confirmation);
     ``takes_up`` one that asks for the set-aside cells. A turn where the assistant's next step has no
     reply gets ``idle`` ("Go on."), so a run that waits on a user with nothing to say still moves.
+
+    A reply fires when the step is *announced* (``Next: review``), before the assistant runs it:
+    a reply keyed on ``review`` is what the user says before the review, not after it. "Go on."
+    is never consent to take up set-aside criteria; only a reply marked ``takes_up`` is.
     """
 
     opening: str
@@ -163,9 +167,16 @@ def wholerun_subject(
     ``make_step(fixture, seed)`` returns the orchestrating step; ``build_verbs(fixture)`` the verbs
     bound to a fresh runtime. The fixture's ``fixture.json`` carries the scripted user under
     ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such.
+
+    Both get a view of the fixture whose ``meta`` holds only ``"user"`` and whose ``expected`` is
+    empty: the rest (``description``, ``scoped``, ``setAside``, ``gaps``, an expected analysis)
+    is for the graders, the reader and other suites, and a model-backed step must not read it. ``make_step`` is where the fixture's
+    ``sources`` (the documents the opening refers to) enter the conversation, so every subject
+    compared on a fixture should put them there the same way.
     """
     def run(fixture: Fixture, seed: int) -> Mapping[str, Any]:
-        return run_whole(make_step(fixture, seed), ScriptedUser.from_meta(fixture.meta["user"]), build_verbs(fixture))
+        seen = replace(fixture, meta={"user": fixture.meta["user"]}, expected={})
+        return run_whole(make_step(seen, seed), ScriptedUser.from_meta(seen.meta["user"]), build_verbs(seen))
 
     return Subject(name=name, run=run, version=version, model_id=model_id, config=dict(config or {}))
 
