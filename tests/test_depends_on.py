@@ -157,3 +157,22 @@ def test_an_empty_unknown_id_is_shown():
 
     out = _depends_on_problems({"criterionId": "a", "dependsOn": [""]}, {"a": {}}, "cell x/a")
     assert out == ['cell x/a: dependsOn names criteria this analysis does not have: ""']
+
+
+@pytest.mark.parametrize("stored", [
+    "ease-of-turning", {"ease-of-turning": True}, [{"id": "ease-of-turning"}], [["ease-of-turning"]]])
+def test_a_hand_edited_dependsOn_still_guards_the_criterion_it_may_name(stored):
+    runtime = build_runtime(blobs={}, now=lambda: S.AT)
+    verbs = bind(runtime)
+    verbs["analysis_open"](analysis_id=S.ID, question="which?", allow_skip_confirmation=True, at=S.AT)
+    verbs["alternatives_set"](analysis_id=S.ID, alternatives=[{"id": i, "label": label} for i, label in S.TUMBLERS])
+    verbs["criteria_set"](analysis_id=S.ID, criteria=[S._criterion(c) for c in S.CRITERIA])
+    _write(verbs, dependsOn=["ease-of-turning"])
+    store = runtime.store
+    file = store.contribution_key(S.ID, "bot")
+    doc = store._read(file)
+    doc["cells"][0]["assertions"][0]["dependsOn"] = stored
+    store._write(file, doc)
+    keep = [S._criterion(c) for c in S.CRITERIA if c != "ease-of-turning"]
+    with pytest.raises(ValueError):
+        verbs["criteria_set"](analysis_id=S.ID, criteria=keep)

@@ -2067,9 +2067,14 @@ def _references(
             if key == "criterionId":
                 # A criterion only some assertion's ``dependsOn`` names is still referenced (#170):
                 # dropping it would leave an id the contract says names a criterion of the analysis.
-                refs += [c for cell in cells for a in cell.get("assertions", [])
-                         if isinstance(a.get("dependsOn"), list)  # a hand-edited string is no list of ids
-                         for c in a["dependsOn"] if isinstance(c, str)]
+                for cell in cells:
+                    for a in cell.get("assertions", []):
+                        given = a.get("dependsOn")
+                        if given is None:
+                            continue
+                        if not isinstance(given, list):  # hand-edited: unread, not quietly skipped
+                            raise TypeError("dependsOn is not a list")
+                        refs += given  # a non-string entry makes the file unread, below
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
             unread.append(file)
             continue
