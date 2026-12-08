@@ -27,9 +27,10 @@ each mechanical here:
   caller says. The marker is a file whose presence is the fact; nothing clears it.
 
 The rendition itself merges into the analysis document's ``renditions`` (it is
-comparanda v1's ``Rendition``); what v1 has no slot for -- the spans, whether
-normalisation cleaned the text, the marker -- is kept beside it as corpus
-records (see :mod:`rubricator.store`).
+comparanda's ``Rendition``); what it has no slot for -- the spans, whether
+normalisation cleaned the text -- is kept beside it as corpus records, and so is
+the marker, which a read writes onto the rendition as ``agentProduced`` (schema
+version 4; see :mod:`rubricator.store`).
 
 >>> chunk_spans("one two three four", window_chars=9, overlap_chars=0)
 [(0, 7), (8, 13), (14, 18)]
@@ -99,7 +100,7 @@ TOKEN_ESTIMATE_RULE = (
 
 #: The names of the two corpus records kept beside a rendition.
 INGEST_RECORD = "ingest"
-MARKER_RECORD = "agent-produced"
+MARKER_RECORD = AnalysisStore.AGENT_PRODUCED
 
 #: Where an inline source's original is: nowhere but the text itself.
 _INLINE_LOCATOR = "inline"

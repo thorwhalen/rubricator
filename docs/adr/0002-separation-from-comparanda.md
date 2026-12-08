@@ -139,3 +139,5 @@ Refs #126, #258.
 Filed in `comparanda: docs/cross-repo-coordination.md` § 7.3, mirrored by `comparanda` issues 403 (key `request-page-selector-and-fragment`) and 404 (key `request-rendition-agent-produced`), from #173 and #200. Until the contract has them, `to_stored` refuses both selectors naming #173 rather than store them lossily, and `corpus_add` keeps the marker beside the rendition (a file whose presence is the fact). Only the marker is asked for on a rendition: whether normalisation cleaned the text and the chunk spans are retrieval plumbing, and spans in the document would bloat every export. Our half waits on theirs, as the protocol requires; nothing in this repository changes until a schema version carries the fields.
 
 Refs #173, #200.
+
+**Landed 2026-12-08.** Both requests shipped in schema version 4 (tag `schema-v4`), now vendored and pinned. `to_stored` maps both selectors. The agent-produced marker stays a corpus record, one file per rendition so that two branches merge; a read writes it onto the rendition as `agentProduced`, and a rendition that carries the field (an imported document) counts as marked.

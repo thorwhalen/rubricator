@@ -36,7 +36,7 @@ __all__ = ["Pin", "PINS", "SCHEMA_TAG", "SCHEMA_TAGS", "pin_problems", "read_pin
 
 #: The companion repository's tag each vendored version was copied from: one immutable tag per
 #: schema version, since a later tag also carries the earlier files but only its own is *the* v-N.
-SCHEMA_TAGS: Mapping[int, str] = {1: "schema-v1", 2: "schema-v2", 3: "schema-v3"}
+SCHEMA_TAGS: Mapping[int, str] = {1: "schema-v1", 2: "schema-v2", 3: "schema-v3", 4: "schema-v4"}
 
 #: The oldest tag, kept for callers that named a single one.
 SCHEMA_TAG = SCHEMA_TAGS[1]
@@ -67,6 +67,8 @@ PINS: Mapping[str, Pin] = {
         (2, "vocabularies", "16ad6a69bffb58843ce1ea7c128bbf987465ec5b395cc104d8d4c2c729b94b5b"),
         (3, "comparanda", "2bd8978251f1bcdf35901214c29ac92ad027231c47088a42ee0a045fdcec6eca"),
         (3, "vocabularies", "6dc337e7c749c67d535b0a52b427818544dcaba3173077c597da74ceef50bc30"),
+        (4, "comparanda", "64a34f17b50e1fa4144373a87bd5dfcded92d13698e4db9dafafbe1d67282b47"),
+        (4, "vocabularies", "2819a5ce3328f29bd07cb7522cdfab81e21a20ff694258219de31ee6632df68d"),
     )
 }
 

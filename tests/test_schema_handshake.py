@@ -34,7 +34,7 @@ def test_a_document_no_version_expresses_is_refused_naming_each_attempt():
 def test_drift_reports_a_newer_published_version_and_a_changed_file_and_is_silent_when_equal():
     pin = PINS["comparanda.v1.json"].sha256
     assert drift({v: PINS[f"comparanda.v{v}.json"].sha256 for v in EMITS}) == []
-    assert any("not vendored" in line for line in drift({1: pin, 4: "a" * 64}))
+    assert any("not vendored" in line for line in drift({1: pin, 99: "a" * 64}))
     assert any("different file" in line for line in drift({1: "b" * 64}))
 
 

@@ -148,9 +148,8 @@ def test_an_unknown_field_is_refused_not_dropped() -> None:
         selector_from_dict({"type": "PageSelector", "index": 1, "label": "2", "rect": {}})
 
 
-@pytest.mark.parametrize("selector", [s for s in TYPED if not isinstance(s, (PageSelector, FragmentSelector))],
-                         ids=repr)
-def test_what_v1_can_store_is_stored_in_a_shape_the_write_path_accepts(selector) -> None:
+@pytest.mark.parametrize("selector", [s for s in TYPED if not isinstance(s, FragmentSelector)], ids=repr)
+def test_every_selector_is_stored_in_a_shape_the_write_path_accepts(selector) -> None:
     from rubricator.clock import fixed_clock
     from rubricator.compose import build_runtime
     from rubricator.surface import bind
@@ -169,10 +168,10 @@ def test_what_v1_can_store_is_stored_in_a_shape_the_write_path_accepts(selector)
     assert written["written"] == 1
 
 
-@pytest.mark.parametrize("selector", [PageSelector(3, "iv"), FragmentSelector("xywh=1,1,2,2", MEDIA_FRAGMENTS)])
-def test_what_v1_cannot_store_losslessly_is_refused_not_degraded(selector) -> None:
-    with pytest.raises(ValueError, match="no lossless slot in comparanda v1"):
-        to_stored(selector)
+def test_a_page_label_and_a_fragment_are_stored_losslessly() -> None:
+    assert to_stored(PageSelector(3, "iv")) == {"type": "PageSelector", "index": 3, "label": "iv"}
+    assert to_stored(FragmentSelector("xywh=1,1,2,2", MEDIA_FRAGMENTS)) == {
+        "type": "FragmentSelector", "value": "xywh=1,1,2,2", "conformsTo": MEDIA_FRAGMENTS}
 
 
 def test_a_time_fragment_is_plain_decimal_never_an_exponent() -> None:

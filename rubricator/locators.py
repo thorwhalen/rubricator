@@ -287,25 +287,21 @@ def selector_to_dict(selector: Selector) -> dict[str, Any]:
 
 
 def to_stored(selector: Selector) -> dict[str, Any]:
-    """The selector in the shape comparanda v1 stores, or a refusal when v1 has no lossless slot.
+    """The selector in the shape comparanda stores it.
 
-    v1 names two of the profile's selectors differently and has no slot at all
-    for a page label or a fragment. Mapping a :class:`PageSelector` onto
-    ``PageRegionSelector`` would drop the label -- the trap the profile exists to
-    prevent -- so both are refused until the contract carries them (#173).
+    Only ``MediaTimeSelector`` is named differently there. ``PageSelector`` and
+    ``FragmentSelector`` need schema version 4 (#173), which a document carrying
+    one is then stamped with. An empty ``conformsTo`` is left out.
 
     >>> to_stored(MediaTimeSelector(1.5, 2))
     {'type': 'TimeRangeSelector', 'startSeconds': 1.5, 'endSeconds': 2}
+    >>> to_stored(PageSelector(3, "iv"))
+    {'type': 'PageSelector', 'index': 3, 'label': 'iv'}
     """
-    if isinstance(selector, (TextQuoteSelector, TextPositionSelector, LineRangeSelector)):
-        return selector_to_dict(selector)
     if isinstance(selector, MediaTimeSelector):
         return {"type": "TimeRangeSelector", "startSeconds": selector.start,
                 "endSeconds": selector.end}
-    raise ValueError(
-        f"{type(selector).__name__} has no lossless slot in comparanda v1's stored selectors "
-        "(#173); keep the TextQuoteSelector, which every text-layer reference carries anyway"
-    )
+    return {k: v for k, v in selector_to_dict(selector).items() if v is not None}
 
 
 # -- fragments ---------------------------------------------------------------------------------
@@ -391,6 +387,8 @@ _AS_PROFILE = {
     "LineRangeSelector": lambda s: LineRangeSelector(s.get("startLine"), s.get("endLine")),
     "TimeRangeSelector": lambda s: MediaTimeSelector(s.get("startSeconds"), s.get("endSeconds")),
     "PageRegionSelector": lambda s: _page_region(s),
+    "PageSelector": lambda s: selector_from_dict(s),
+    "FragmentSelector": lambda s: selector_from_dict(s),
 }
 
 
