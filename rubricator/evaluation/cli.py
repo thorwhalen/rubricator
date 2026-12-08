@@ -30,6 +30,8 @@ def load_subject(ref: str) -> Subject:
         found = getattr(importlib.import_module(module_name), attr)
     except (ImportError, AttributeError) as exc:
         raise ValueError(f'--subject "{ref}" cannot be loaded: {exc}') from exc
+    except (Exception, SystemExit) as exc:  # a module that exits on import must not pass the build
+        raise ValueError(f'--subject "{ref}" cannot be loaded: {type(exc).__name__}: {exc}') from exc
     if not isinstance(found, Subject) and callable(found):
         try:
             found = found()

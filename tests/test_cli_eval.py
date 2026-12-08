@@ -130,6 +130,13 @@ def _boom(fixture, seed):
 
 
 broken = Subject(name="fake-broken", run=_boom, version="1")
+
+
+def _quit(fixture, seed):
+    raise SystemExit(0)
+
+
+quits = Subject(name="fake-quits", run=_quit, version="1")
 constant = ALWAYS_THREE
 not_a_subject = 3
 '''
@@ -138,6 +145,7 @@ not_a_subject = 3
 @pytest.fixture
 def fake_subjects(tmp_path, monkeypatch):
     (tmp_path / "fake_subjects_328.py").write_text(_FAKE)
+    (tmp_path / "exits_on_import_328.py").write_text("raise SystemExit(0)\n")
     monkeypatch.syspath_prepend(str(tmp_path))
     return "fake_subjects_328"
 
@@ -184,10 +192,15 @@ def test_a_subject_that_raises_fails_the_arm(tmp_path, capsys, fake_subjects) ->
     ("fake_subjects_328:not_a_subject", "is not a Subject"),
     ("fake_subjects_328:exits", "could not be made"),
     ("fake_subjects_328:no_key", "no API key"),
+    ("exits_on_import_328:x", "cannot be loaded"),
 ])
 def test_arm_refusals(tmp_path, capsys, fake_subjects, ref, message) -> None:
     assert _arm(tmp_path, ref) == 1
     assert message in capsys.readouterr().err
+
+
+def test_a_subject_that_exits_fails_the_arm(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:quits") == 1
 
 
 def test_echoing_the_answer_key_does_not_pass(tmp_path, capsys, fake_subjects) -> None:

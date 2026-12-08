@@ -37,7 +37,7 @@ from rubricator.lexical import contains_phrase, terms, tokens
 from rubricator.tools.citations import NEGATION_CUES, is_negated
 from rubricator.tools.search import rank_spans
 
-__all__ = ["CITED_COVERAGE", "MIN_TOPIC_TERMS", "is_cited", "lexical_counter_probe", "sentences"]
+__all__ = ["CITED_COVERAGE", "MIN_TOPIC_TERMS", "is_cited", "lexical_counter_probe", "sentences", "uncited"]
 
 #: Content terms of the claim a sentence must share to be about the same thing (fewer if the claim has fewer).
 MIN_TOPIC_TERMS = 2
@@ -78,10 +78,22 @@ def is_cited(passage: str, quotes: Sequence[str]) -> bool:
     >>> is_cited("Alpha does not support SSO.", ["SSO"]), is_cited("Alpha has no SSO.", ["Alpha has no SSO for guests"])
     (False, False)
     """
+    return not uncited(passage, quotes)
+
+
+def uncited(passage: str, quotes: Sequence[str]) -> str:
+    """The sentences of ``passage`` the ``quotes`` do not show (see :func:`is_cited`), joined.
+
+    A retrieved chunk can hold a sentence the cell cites beside one it does not; only the
+    second can be a contradiction the cell missed.
+
+    >>> uncited("Gamma was retired. Beta ships monthly.", ["Gamma was retired"])
+    'Beta ships monthly.'
+    """
     shown = [q for quote in quotes for q in sentences(quote)]
-    return all(
-        any(contains_phrase(s, q) and len(tokens(q)) >= CITED_COVERAGE * len(tokens(s)) for q in shown)
-        for s in sentences(passage)
+    return " ".join(
+        s for s in sentences(passage)
+        if not any(contains_phrase(s, q) and len(tokens(q)) >= CITED_COVERAGE * len(tokens(s)) for q in shown)
     )
 
 

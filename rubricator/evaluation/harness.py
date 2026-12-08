@@ -393,7 +393,7 @@ def run_suite(
         row: dict[str, Any] = {}
         try:
             produced = subject.run(copy.deepcopy(fixture), seed)
-        except Exception as exc:  # noqa: BLE001 - recorded, not swallowed
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - recorded, not swallowed; an exit must not pass
             errors.append({"fixture": fixture.id, "stage": "subject", "error": _describe(exc)})
             per_analysis[fixture.id] = {m.name: {"error": "subject failed"} for m in suite}
             continue

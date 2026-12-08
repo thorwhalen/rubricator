@@ -109,6 +109,27 @@ def test_a_counter_passage_the_cell_already_cites_is_not_missed() -> None:
     assert value == 0.0
 
 
+def test_only_the_uncited_part_of_a_chunk_can_be_missed() -> None:
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK), _ref("Gamma was retired", stance="contradicts")]))
+    chunk = lambda fx_, claim, k: ["Gamma was retired in 2025. Beta ships monthly."]  # noqa: E731
+    value, _ = _value(fx, citation_suite(checker=StubChecker(), probe=chunk, k=1), "counter_evidence_missed@1")
+    assert value == 0.0
+    other = lambda fx_, claim, k: ["Gamma was retired in 2025. Delta was retired too."]  # noqa: E731
+    value, _ = _value(fx, citation_suite(checker=StubChecker(), probe=other, k=1), "counter_evidence_missed@1")
+    assert value == 1.0
+
+
+def test_a_subject_that_exits_is_an_error_not_a_pass() -> None:
+    from rubricator.evaluation.harness import Subject, run_suite
+
+    def quit_(fixture, seed):
+        raise SystemExit(0)
+
+    fx = _fixture(_cell("a", [_ref(QUOTE_OK)]))
+    report = run_suite([fx], citation_suite(), subject=Subject(name="quits", run=quit_, version="1"))
+    assert [e["stage"] for e in report["errors"]] == ["subject"]
+
+
 def test_tier2_alone_never_gates() -> None:
     assert citation_gate({"metrics": {"citation_recall": {"n": 3, "mean": 0.0}}}) == [
         "citation_resolvability was not measured", "quote_verbatim_rate was not measured"]

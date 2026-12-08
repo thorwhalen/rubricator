@@ -93,7 +93,7 @@ def _run_counter_metrics(
     blind = replace(subject, run=lambda fixture, run_seed: subject.run(_unanswered(fixture), run_seed))
     try:
         arm = run_arm(fixtures, blind)
-    except Exception as exc:  # noqa: BLE001 - recorded, and fails the gate
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - recorded, and fails the gate; an exit must not pass
         error = {"fixture": "(arm)", "stage": "arm", "error": f"{type(exc).__name__}: {exc}"}
         return {**head, "fixtures": [f.id for f in fixtures], "errors": [error]}
     return {
