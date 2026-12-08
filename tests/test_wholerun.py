@@ -177,8 +177,7 @@ def _shipped():
     from rubricator.store import file_store
 
     root = Path(__file__).resolve().parents[1] / FIXTURE_DIR
-    store = file_store(str(root))  # skip Finder/editor dot-files, which git ignores but a checkout may hold
-    return load_fixtures({k: store[k] for k in store if not any(part.startswith(".") for part in k.split("/"))})
+    return load_fixtures(file_store(str(root)))  # file_store hides dot-files (a Finder .DS_Store)
 
 
 def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
@@ -187,6 +186,7 @@ def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     user = fixture.meta["user"]
     assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL}]}
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
+    assert sorted(S.SCOPED + S.SET_ASIDE) == sorted(S.CRITERIA)  # a criterion added to the script must be placed
     brochures = {name: data.decode() for name, data in fixture.sources.items()}
     assert sorted(brochures) == [f"brochure-{i}.md" for i, _ in S.TUMBLERS]
     assert S.SPAN["excerpt"] in brochures["brochure-brackwater.md"]  # the scenarios' evidence span is real
