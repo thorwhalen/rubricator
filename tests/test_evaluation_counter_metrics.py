@@ -191,3 +191,15 @@ def test_cohens_kappa_corrects_for_chance() -> None:
     assert cohens_kappa([], []) is None
     # A hand computation: observed 3/4, chance 0.5*0.5 + 0.5*0.5 = 0.5 -> kappa 0.5
     assert cohens_kappa(["y", "y", "n", "n"], ["y", "n", "n", "n"]) == 0.5
+
+
+def test_a_subject_that_mutates_a_swapped_fixture_changes_nothing_outside_it() -> None:
+    fixtures = [_fixture(next(iter(TRUTH)))]
+    before = dict(fixtures[0].sources)
+
+    def run(fixture, seed):
+        fixture.sources["planted"] = b"x"
+        return fixture.expected
+
+    run_arm(fixtures, Subject(name="mutating", run=run, version="1"), runs=2)
+    assert dict(fixtures[0].sources) == before

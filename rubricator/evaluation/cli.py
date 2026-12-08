@@ -4,20 +4,40 @@ Registered under the ``rubricator.commands`` entry-point group rather than
 imported by :mod:`rubricator.cli`: the evaluation harness is one of the two
 runtimes allowed to reach a model (ADR-0019), so the CLI, which the determinism
 boundary scans like the connector, must not import it. This verb itself calls no
-model: it replays each fixture's expected analysis (:func:`expected_subject`),
-the CI tier and the harness's self-test. A model-driven subject is the agent
-runtime's.
+model: by default it replays each fixture's expected analysis
+(:func:`expected_subject`), the CI tier and the harness's self-test. A
+model-driven subject is the agent runtime's, named with ``--subject module:attr``
+(a :class:`Subject`, or a function of no arguments returning one).
 """
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 
-from rubricator.evaluation.harness import expected_subject, load_fixtures, report_store, run_suite, save_report
+from rubricator.evaluation.harness import Subject, expected_subject, load_fixtures, report_store, run_suite, save_report
 from rubricator.evaluation.suites import SUITES, gate
 
-__all__ = ["register", "run_eval"]
+__all__ = ["load_subject", "register", "run_eval"]
+
+def load_subject(ref: str) -> Subject:
+    """The :class:`Subject` ``ref`` (``module:attr``) names, calling it first if it is a factory."""
+    module_name, colon, attr = ref.partition(":")
+    if not (module_name and colon and attr):
+        raise ValueError(f'--subject "{ref}" is not of the form module:attr.')
+    try:
+        found = getattr(importlib.import_module(module_name), attr)
+    except (ImportError, AttributeError) as exc:
+        raise ValueError(f'--subject "{ref}" cannot be loaded: {exc}') from exc
+    if not isinstance(found, Subject) and callable(found):
+        try:
+            found = found()
+        except (Exception, SystemExit) as exc:  # a factory that exits must not pass the build
+            raise ValueError(f'--subject "{ref}" could not be made: {type(exc).__name__}: {exc}') from exc
+    if not isinstance(found, Subject):
+        raise ValueError(f'--subject "{ref}" is not a Subject (it gave a {type(found).__name__}).')
+    return found
 
 
 def register(subparsers) -> None:
@@ -28,14 +48,16 @@ def register(subparsers) -> None:
     p.add_argument("--suite", default=None, help="a registered suite name (see --list)")
     p.add_argument("--seed", type=int, default=0, help="seed for the bootstrap (default: 0)")
     p.add_argument("--out", default=None, help="where reports are kept (default: the user-data evaluations folder)")
+    p.add_argument("--subject", default=None, help="module:attr of the Subject to evaluate (default: replay the expected analyses)")
     p.add_argument("--list", dest="list_suites", action="store_true", help="list the registered suites and exit")
     p.set_defaults(run=lambda args: run_eval(
-        args.fixtures, args.suite, seed=args.seed, out=args.out, list_suites=args.list_suites))
+        args.fixtures, args.suite, seed=args.seed, out=args.out, list_suites=args.list_suites,
+        subject=args.subject))
 
 
 def run_eval(
     fixtures: str | None, suite: str | None, *, seed: int = 0, out: str | None = None,
-    list_suites: bool = False,
+    list_suites: bool = False, subject: str | None = None,
 ) -> int:
     """Run a registered suite over a fixture directory; the exit status (1 if the suite gates)."""
     from rubricator.store import file_store
@@ -50,14 +72,20 @@ def run_eval(
         raise ValueError(f'no suite "{suite}". The registered suites are: {", ".join(SUITES)}.')
     if not Path(fixtures).is_dir():
         raise ValueError(f"--fixtures {fixtures} is not a directory.")
-    report = run_suite(
-        load_fixtures(file_store(fixtures)), SUITES[suite].metrics, subject=expected_subject(), seed=seed)
+    spec = SUITES[suite]
+    if spec.needs_subject and not subject:
+        raise ValueError(f'suite "{suite}" needs --subject module:attr: there is nothing to check in a replay of the expected analyses.')
+    chosen = load_subject(subject) if subject else expected_subject()
+    loaded = load_fixtures(file_store(fixtures))
+    if spec.run:
+        report = spec.run(loaded, chosen, seed=seed)
+    else:
+        report = run_suite(loaded, spec.metrics, subject=chosen, seed=seed)
     key = save_report(report, report_store(out))
-    print(f"suite {suite}  seed {seed}  fixtures {len(report['perAnalysis'])}")
-    for name, m in report["metrics"].items():
-        mean = "n/a" if m["mean"] is None else f"{m['mean']:.3f}"
-        interval = "" if m["interval"] is None else f"  [{m['interval'][0]:.3f}, {m['interval'][1]:.3f}]"
-        print(f"  {name}: mean {mean}{interval}  n={m['n']} not-applicable={m['notApplicable']} errors={m['errors']}")
+    count = len(report.get("perAnalysis", report.get("fixtures", ())))
+    print(f"suite {suite}  seed {seed}  fixtures {count}")
+    for line in spec.summary(report):
+        print(line)
     print(f"report: {key}")
     failures = gate(suite, report)
     for failure in failures:

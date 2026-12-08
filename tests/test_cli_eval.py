@@ -92,3 +92,115 @@ def test_a_run_with_errors_fails_whatever_the_suite_says() -> None:
 
 def test_discrimination_gates_on_confidence_inflation() -> None:
     assert gate("discrimination", {"metrics": {}, "errors": []}) == ["confidence_inflation_rate was not measured"]
+
+
+# --- the counter-metric arm over a named subject (#328), with a fake standing in for the model ----------------------
+
+_FAKE = '''
+from rubricator.evaluation.counter_metrics import ALWAYS_THREE
+from rubricator.evaluation.harness import Subject, expected_subject
+
+#: What the fake "model" knows on its own: it never reads the answer key.
+KNOWN = {("a", "x"): 5, ("a", "y"): 1, ("b", "x"): 2, ("b", "y"): 4}
+
+
+def _answer(fixture, seed):
+    cells = [{"alternativeId": a, "criterionId": c, "measure": "score", "assertions": [{"version": 1, "value": v}]}
+             for (a, c), v in KNOWN.items()]
+    return {**fixture.expected, "cells": cells}
+
+
+def faithful():
+    return Subject(name="fake-faithful", run=_answer, version="1")
+
+
+echo = expected_subject
+
+
+def exits():
+    raise SystemExit(0)
+
+
+def no_key():
+    raise RuntimeError("no API key")
+
+
+def _boom(fixture, seed):
+    raise RuntimeError("model unavailable")
+
+
+broken = Subject(name="fake-broken", run=_boom, version="1")
+constant = ALWAYS_THREE
+not_a_subject = 3
+'''
+
+
+@pytest.fixture
+def fake_subjects(tmp_path, monkeypatch):
+    (tmp_path / "fake_subjects_328.py").write_text(_FAKE)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return "fake_subjects_328"
+
+
+def _scored(root: Path, name: str, family: str) -> None:
+    cells = [{"alternativeId": a, "criterionId": c, "measure": "score", "assertions": [{"version": 1, "value": v}]}
+             for a, c, v in (("a", "x", 5), ("a", "y", 1), ("b", "x", 2), ("b", "y", 4))]
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "fixture.json").write_text(json.dumps({"id": name, "family": family}))
+    (folder / "expected.json").write_text(json.dumps(
+        {"alternatives": [{"id": "a"}, {"id": "b"}], "criteria": [{"id": "x"}, {"id": "y"}], "cells": cells}))
+
+
+def _arm(tmp_path, ref):
+    _scored(tmp_path / "fx", "one", "kettles")
+    _scored(tmp_path / "fx", "two", "vendors")
+    return _run(tmp_path, *(["--subject", ref] if ref else []), suite="counter-metrics")
+
+
+def test_a_discriminating_subject_passes_the_arm_and_the_report_keeps_the_baselines(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:faithful") == 0
+    out = capsys.readouterr().out
+    assert "discrimination: 1.000" in out
+    report = json.loads((tmp_path / "reports" / out.split("report: ")[1].strip()).read_text())
+    assert report["subject"] == "fake-faithful" and set(report["baselines"]) == {"always-3", "always-blank"}
+
+
+def test_a_degenerate_subject_fails_the_build_and_names_the_counter_metric(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:constant") == 1
+    assert "GATE FAILED: discrimination" in capsys.readouterr().err
+
+
+def test_a_subject_that_raises_fails_the_arm(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:broken") == 1
+    err = capsys.readouterr().err
+    assert "model unavailable" in err and "discrimination" not in err
+
+
+@pytest.mark.parametrize("ref,message", [
+    (None, "needs --subject"),
+    ("nope", "module:attr"),
+    ("no_such_module_328:x", "cannot be loaded"),
+    ("fake_subjects_328:not_a_subject", "is not a Subject"),
+    ("fake_subjects_328:exits", "could not be made"),
+    ("fake_subjects_328:no_key", "no API key"),
+])
+def test_arm_refusals(tmp_path, capsys, fake_subjects, ref, message) -> None:
+    assert _arm(tmp_path, ref) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_echoing_the_answer_key_does_not_pass(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:echo") == 1
+    assert "GATE FAILED" in capsys.readouterr().err
+
+
+def test_a_control_or_a_blind_baseline_fails_the_gate() -> None:
+    good = {"runs": 3, "families": ["a", "b"], "swap": True, "errors": [], "stability": 1.0, "discrimination": 1.0,
+            "blank_rate_where_evidence": 0.0, "evidence_availability": 1.0, "position_consistency": 1.0,
+            "baselines": {"always-3": ["discrimination 0.00 is below 0.2"]}, "control": []}
+    assert gate("counter-metrics", good) == []
+    blind = {**good, "baselines": {"always-3": ["protocol: 1 corpus", "discrimination was not measured"]}}
+    assert "baseline always-3 passed" in gate("counter-metrics", blind)[0]
+    unusable = {**good, "control": ["discrimination was not measured"]}
+    assert gate("counter-metrics", unusable)[0].startswith("control:")

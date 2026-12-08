@@ -109,7 +109,7 @@ def run_arm(
         {f.id: _labels(subject.run(copy.deepcopy(f), seed)) for f in fixtures} for seed in range(runs)
     ]
     swapped = [
-        {f.id: _labels(subject.run(swapper(f), seed)) for f in fixtures} for seed in range(runs)
+        {f.id: _labels(subject.run(swapper(copy.deepcopy(f)), seed)) for f in fixtures} for seed in range(runs)
     ] if swap else []
 
     available = sum(v != BLANK for t in truth.values() for v in t.values())
