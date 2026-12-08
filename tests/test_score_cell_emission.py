@@ -6,8 +6,8 @@ through the frozen surface exactly as it stands. A prompt whose own example the
 verb refuses would teach every caller to repair the model's output by hand,
 which is how keys get dropped and confidence gets folded into prose.
 
-``dependsOn`` is a key of the cell (it has a slot since schema v3, #170; #313);
-``confidence`` still rides beside it, because the cell has no slot for it (#126).
+``dependsOn`` (schema v3, #170; #313) and ``confidence`` (schema v2, #126; #320)
+are keys of the cell: nothing rides beside it.
 The plan is written first and never emitted (#154's recommendation).
 """
 
@@ -30,8 +30,7 @@ AUTHOR = {"id": "scorer", "displayName": "Scorer", "kind": "agent",
 ANCHORS = [{"level": "1", "text": "a source states there is no commitment"},
            {"level": "3", "text": "a source states an undated commitment"},
            {"level": "5", "text": "a source states a dated commitment"}]
-BESIDE_THE_CELL = {"confidence"}
-REASONING, VALUE = ("justification", "evidence", "dependsOn"), ("value", "missing")
+REASONING, VALUE = ("justification", "evidence", "dependsOn", "confidence"), ("value", "missing")
 
 BODY = prompts()["score-cell"].body
 EXAMPLES = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", BODY, re.S)]
@@ -61,15 +60,15 @@ def test_each_example_cell_is_written_with_no_repair(example) -> None:
 
 
 @pytest.mark.parametrize("example", EXAMPLES)
-def test_only_confidence_rides_beside_the_cell_and_depends_on_is_in_it(example) -> None:
-    assert set(example) - {"cell"} <= BESIDE_THE_CELL
+def test_nothing_rides_beside_the_cell_and_a_score_carries_its_two_declarations(example) -> None:
+    assert set(example) == {"cell"}
     assert "plan" not in example and "plan" not in example["cell"]
     is_score = "value" in example["cell"]
     if is_score:
         assert isinstance(example["cell"]["dependsOn"], list), "a score always declares dependsOn, [] when none"
     else:
         assert "dependsOn" not in example["cell"], "a blank asks no preference question and takes none"
-    assert ("confidence" in example) == is_score, "confidence grades a score; a blank's is its code"
+    assert ("confidence" in example["cell"]) == is_score, "confidence grades a score; a blank's is its code"
 
 
 @pytest.mark.parametrize("example", EXAMPLES)
@@ -79,7 +78,6 @@ def test_reasoning_is_emitted_before_the_value(example) -> None:
     last_reasoning = max((keys.index(k) for k in REASONING if k in keys), default=-1)
     first_value = min(keys.index(k) for k in VALUE if k in keys)
     assert last_reasoning < first_value
-    assert list(example) == [k for k in ("cell", "confidence") if k in example]
 
 
 def test_the_examples_use_only_keys_the_frozen_cell_declares() -> None:
