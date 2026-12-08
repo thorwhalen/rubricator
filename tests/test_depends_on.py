@@ -128,3 +128,51 @@ def test_an_import_applies_the_same_rule():
         exported["cells"][0]["assertions"][0]["dependsOn"] = bad
         with pytest.raises(ValueError, match="dependsOn"):
             analysis_import(build_runtime(blobs={}).store, document=exported, analysis_id="bad")
+
+
+def test_an_import_says_which_refusals_are_rubricators_own():
+    """A blank carrying dependsOn is refused at import, but as rubricator's rule:
+    comparanda's own validateAnalysis accepts it."""
+    from rubricator.tools.importing import analysis_import
+
+    source = build_runtime(blobs={}, now=lambda: S.AT)
+    verbs = bind(source)
+    verbs["analysis_open"](analysis_id=S.ID, question="which?", allow_skip_confirmation=True, at=S.AT)
+    verbs["alternatives_set"](analysis_id=S.ID, alternatives=[{"id": "oriel", "label": "Oriel"}])
+    verbs["criteria_set"](analysis_id=S.ID, criteria=[S._criterion(c) for c in S.CRITERIA])
+    _write(verbs, dependsOn=["durability"])
+    exported = source.store.read(S.ID)
+    assertion = exported["cells"][0]["assertions"][0]
+    assertion.pop("value", None)
+    assertion["missing"] = {"code": "not-evidenced", "note": "n"}
+    assertion["dependsOn"] = []
+    with pytest.raises(ValueError) as refused:
+        analysis_import(build_runtime(blobs={}).store, document=exported, analysis_id="blank")
+    message = str(refused.value)
+    assert "rubricator's rules" in message and "comparanda accepts" not in message
+
+
+def test_an_empty_unknown_id_is_shown():
+    from rubricator.tools.analysis import _depends_on_problems
+
+    out = _depends_on_problems({"criterionId": "a", "dependsOn": [""]}, {"a": {}}, "cell x/a")
+    assert out == ['cell x/a: dependsOn names criteria this analysis does not have: ""']
+
+
+@pytest.mark.parametrize("stored", [
+    "ease-of-turning", {"ease-of-turning": True}, [{"id": "ease-of-turning"}], [["ease-of-turning"]]])
+def test_a_hand_edited_dependsOn_still_guards_the_criterion_it_may_name(stored):
+    runtime = build_runtime(blobs={}, now=lambda: S.AT)
+    verbs = bind(runtime)
+    verbs["analysis_open"](analysis_id=S.ID, question="which?", allow_skip_confirmation=True, at=S.AT)
+    verbs["alternatives_set"](analysis_id=S.ID, alternatives=[{"id": i, "label": label} for i, label in S.TUMBLERS])
+    verbs["criteria_set"](analysis_id=S.ID, criteria=[S._criterion(c) for c in S.CRITERIA])
+    _write(verbs, dependsOn=["ease-of-turning"])
+    store = runtime.store
+    file = store.contribution_key(S.ID, "bot")
+    doc = store._read(file)
+    doc["cells"][0]["assertions"][0]["dependsOn"] = stored
+    store._write(file, doc)
+    keep = [S._criterion(c) for c in S.CRITERIA if c != "ease-of-turning"]
+    with pytest.raises(ValueError):
+        verbs["criteria_set"](analysis_id=S.ID, criteria=keep)
