@@ -181,10 +181,10 @@ Carried forward. Ordered by value; the first three are the cheap experiments tha
 6. **Does the `unknown`-vs-low-confidence rule survive a real corpus?** The rule may be unfollowable,
    or may produce an unusably sparse matrix. This is the behaviour BRIEF.md says is most likely to
    erode under prompt edits.
-7. **Which core MCP client features do the target clients actually support?** The per-client matrix
-   for prompts / resources / elicitation could not be obtained. *Settled by* a throwaway server that
-   logs client capabilities — one afternoon, and it should be the first thing the connector phase
-   does, because the checkpoint fallback path either matters enormously or not at all.
+7. **Which core MCP client features do the target clients actually support?** *Partly settled*
+   (2026-12-06, [`mcp-client-support.md`](./mcp-client-support.md)): Claude Code observed with a
+   probe; Claude Desktop and claude.ai rest on documentation only, and a hosted probe waits on a
+   deployed connector. Test the out-of-band confirmation as the default path.
 8. **Where does a citation check live when an analysis is shared?** A check is meaningful only
    relative to a resolver and a moment. **comparanda's call**, and it interacts with their
    persistence ADR.

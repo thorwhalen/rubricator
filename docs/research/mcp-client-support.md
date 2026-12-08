@@ -1,0 +1,38 @@
+# Which MCP features the target clients support (prompts, resources, elicitation)
+
+Open question 7 of the research ledger, [#36](https://github.com/thorwhalen/rubricator/issues/36). Read and probed on 2026-12-06. **Only Claude Code was observed.** The Claude Desktop and claude.ai rows are what the documentation says and have not been tried against a probe server.
+
+## Result
+
+- Claude Code (2.1.337) declares elicitation in both form and URL modes and does not declare sampling; it speaks protocol revisions 2026-07-28 [1] and 2025-11-25. In `-p` mode it listed prompts and resources and called the tool, and never called `prompts/get` or `resources/read`.
+- For `frame_confirm`: elicitation is a real path in interactive Claude Code and in Claude Code cloud sessions (documented). The out-of-band path is the one that works in every client, so it is the one to test as the default ([#81](https://github.com/thorwhalen/rubricator/issues/81)). That it is the *common* case is established only for clients where elicitation is unavailable or unstated.
+- The `confirm-frame` prompt and the `frame_confirm` elicitation are independent paths: the first needs a client that shows prompts to the user, the second a client that declares elicitation and can show it, or answer it by a hook.
+
+## Matrix
+
+| Client | Feature | Documented | Observed |
+|---|---|---|---|
+| Claude Code | prompts | slash command; arguments split on whitespace [2] | `prompts/list` called, `prompts/get` not (the menu cannot be seen in `-p` mode) |
+| Claude Code | resources | `@server:uri` mention; plain text under `claude -p` [2] | `resources/list` called and the model could list the resource; `resources/read` not called |
+| Claude Code | elicitation | interactive dialog (form, URL); an `Elicitation` hook can answer it; an elicitation raised by an MCP *task* is cancelled under `claude -p` and the Agent SDK [2] | declared `{form, url}`; no request was sent |
+| Claude Desktop | prompts | listed as exposed to connectors [3]; how a user invokes one is not stated [4] | not observed |
+| Claude Desktop | resources | text and binary resources supported [3]; how a user sees one is not stated [4] | not observed |
+| Claude Desktop | elicitation | generally available "in Claude and Claude Code" on some plans, rolling out to others, with no per-surface detail [5]; the Code tab shows an answerable card [2]; plain chat is not described | not observed |
+| claude.ai custom connector | prompts, resources | as Desktop [3] | not observed |
+| claude.ai custom connector | elicitation | as [5]; Claude Code sessions on claude.ai show a card [2]; chat itself is not described; some unattended surfaces cannot answer a task's question [2] | not observed |
+
+## Not settled
+
+- An ordinary (not task-raised) elicitation request under `claude -p` or the Agent SDK with an accepting hook: not documented and not probed. One run would settle it, and would say whether a scripted test can exercise the elicitation path.
+- The hosted and Desktop rows. A hosted run needs a connector reachable at a public URL ([#8](https://github.com/thorwhalen/rubricator/issues/8)): expose one prompt, one resource and one tool that elicits, log the declared capabilities, and note how each client shows them.
+- The probe saw only inbound messages, so why Claude Code sent a 2026-07-28 `server/discover` before a 2025-11-25 `initialize` is not known.
+
+The probe server was throwaway and is not kept.
+
+## References
+
+1. [MCP specification, revision 2026-07-28](https://modelcontextprotocol.io/specification/latest)
+2. [Claude Code: connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
+3. [Building connectors for Claude](https://claude.com/docs/connectors/building/index)
+4. [Claude support: what are connectors](https://support.claude.com/en/articles/11175166-what-are-connectors)
+5. [MCP servers can now ship skills, run tasks, and more with Claude](https://claude.com/blog/skills-over-mcp-tasks-and-more), 2026-11-24
