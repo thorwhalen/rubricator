@@ -100,9 +100,29 @@ _FAKE = '''
 from rubricator.evaluation.counter_metrics import ALWAYS_THREE
 from rubricator.evaluation.harness import Subject, expected_subject
 
+#: What the fake "model" knows on its own: it never reads the answer key.
+KNOWN = {("a", "x"): 5, ("a", "y"): 1, ("b", "x"): 2, ("b", "y"): 4}
+
+
+def _answer(fixture, seed):
+    cells = [{"alternativeId": a, "criterionId": c, "measure": "score", "assertions": [{"version": 1, "value": v}]}
+             for (a, c), v in KNOWN.items()]
+    return {**fixture.expected, "cells": cells}
+
 
 def faithful():
-    return Subject(name="fake-faithful", run=expected_subject().run, version="1")
+    return Subject(name="fake-faithful", run=_answer, version="1")
+
+
+echo = expected_subject
+
+
+def exits():
+    raise SystemExit(0)
+
+
+def no_key():
+    raise RuntimeError("no API key")
 
 
 def _boom(fixture, seed):
@@ -162,7 +182,25 @@ def test_a_subject_that_raises_fails_the_arm(tmp_path, capsys, fake_subjects) ->
     ("nope", "module:attr"),
     ("no_such_module_328:x", "cannot be loaded"),
     ("fake_subjects_328:not_a_subject", "is not a Subject"),
+    ("fake_subjects_328:exits", "could not be made"),
+    ("fake_subjects_328:no_key", "no API key"),
 ])
 def test_arm_refusals(tmp_path, capsys, fake_subjects, ref, message) -> None:
     assert _arm(tmp_path, ref) == 1
     assert message in capsys.readouterr().err
+
+
+def test_echoing_the_answer_key_does_not_pass(tmp_path, capsys, fake_subjects) -> None:
+    assert _arm(tmp_path, f"{fake_subjects}:echo") == 1
+    assert "GATE FAILED" in capsys.readouterr().err
+
+
+def test_a_control_or_a_blind_baseline_fails_the_gate() -> None:
+    good = {"runs": 3, "families": ["a", "b"], "swap": True, "errors": [], "stability": 1.0, "discrimination": 1.0,
+            "blank_rate_where_evidence": 0.0, "evidence_availability": 1.0, "position_consistency": 1.0,
+            "baselines": {"always-3": ["discrimination 0.00 is below 0.2"]}, "control": []}
+    assert gate("counter-metrics", good) == []
+    blind = {**good, "baselines": {"always-3": ["protocol: 1 corpus", "discrimination was not measured"]}}
+    assert "baseline always-3 passed" in gate("counter-metrics", blind)[0]
+    unusable = {**good, "control": ["discrimination was not measured"]}
+    assert gate("counter-metrics", unusable)[0].startswith("control:")

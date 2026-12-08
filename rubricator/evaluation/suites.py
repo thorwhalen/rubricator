@@ -18,12 +18,12 @@ an unmeasured gate is not a passed one (the stance of ``gate_failures``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Mapping, Sequence
 
 from rubricator.clock import Clock, system_clock
-from rubricator.evaluation.counter_metrics import baseline_verdicts, counter_metric_failures, run_arm
-from rubricator.evaluation.harness import Fixture, Subject, run_key, version_inputs
+from rubricator.evaluation.counter_metrics import MIN_RUNS, baseline_verdicts, counter_metric_failures, run_arm
+from rubricator.evaluation.harness import Fixture, Subject, expected_subject, run_key, version_inputs
 from rubricator.evaluation.adherence import ADHERENCE_SUITE
 from rubricator.evaluation.citations import CITATION_TIER1, citation_gate
 from rubricator.evaluation.discrimination import DISCRIMINATION_SUITE, gate_failures
@@ -34,13 +34,32 @@ __all__ = ["SuiteSpec", "SUITES", "gate"]
 Report = Mapping[str, Any]
 
 
+#: The numbers an arm report prints, in order.
+_ARM_NUMBERS = (
+    "stability", "discrimination", "blank_rate_where_evidence", "evidence_availability", "position_consistency",
+)
+
+
+def _metric_lines(report: Report) -> list[str]:
+    lines = []
+    for name, m in (report.get("metrics") or {}).items():
+        mean = "n/a" if m["mean"] is None else f"{m['mean']:.3f}"
+        interval = "" if m["interval"] is None else f"  [{m['interval'][0]:.3f}, {m['interval'][1]:.3f}]"
+        lines.append(f"  {name}: mean {mean}{interval}  n={m['n']} not-applicable={m['notApplicable']} errors={m['errors']}")
+    return lines
+
+
+def _arm_lines(report: Report) -> list[str]:
+    return [f"  {n}: {'n/a' if report.get(n) is None else format(report[n], '.3f')}" for n in _ARM_NUMBERS]
+
+
 @dataclass(frozen=True)
 class SuiteSpec:
     """One named suite: metrics, what it is, and its release gate (``None``: it only reports).
 
     A suite that is not a set of per-analysis metrics gives ``run(fixtures, subject, seed=)``, its
-    own report. ``needs_subject`` refuses the replayed expected analysis, for a check it would pass
-    by construction.
+    own report. ``needs_subject`` requires a named subject, for a check the replayed expected analysis
+    would pass by construction. ``summary(report)`` is the lines ``eval`` prints.
     """
 
     name: str
@@ -49,40 +68,59 @@ class SuiteSpec:
     gate: Callable[[Report], list[str]] | None = None
     run: Callable[..., Report] | None = None
     needs_subject: bool = False
+    summary: Callable[[Report], list[str]] = _metric_lines
+
+
+def _unanswered(fixture: Fixture) -> Fixture:
+    """``fixture`` with the expected analysis' cells kept and their assertions removed: no answer key."""
+    cells = [{**cell, "assertions": []} for cell in fixture.expected.get("cells") or ()]
+    return replace(fixture, expected={**fixture.expected, "cells": cells})
 
 
 def _run_counter_metrics(
     fixtures: Sequence[Fixture], subject: Subject, *, seed: int = 0, now: Clock = system_clock,
 ) -> Report:
-    """The AB/BA arm over ``subject``, with the degenerate baselines run over the same fixtures (#328).
+    """The AB/BA arm over ``subject``, with the controls run over the same fixtures (#328).
 
-    The arm seeds each run by its index, so ``seed`` only enters the run key. A subject that raises
+    The subject is shown each fixture without the expected answers, so echoing them is not a way
+    to pass. The arm seeds each run by its index, so ``seed`` changes nothing. A subject that raises
     is recorded in ``errors`` and nothing is measured.
     """
     versions = version_inputs(
-        subject=subject, seed=seed, fixtures=fixtures, suite=(), resamples=0, level=0.0, min_analyses=0)
+        subject=subject, seed=0, fixtures=fixtures, suite=(), resamples=0, level=0.0, min_analyses=0)
+    versions["arm"] = {"runs": MIN_RUNS, "swap": True}
     head = {"runKey": run_key(versions), "at": now(), "versions": versions}
+    blind = replace(subject, run=lambda fixture, run_seed: subject.run(_unanswered(fixture), run_seed))
     try:
-        arm = run_arm(fixtures, subject)
+        arm = run_arm(fixtures, blind)
     except Exception as exc:  # noqa: BLE001 - recorded, and fails the gate
-        error = {"fixture": "(arm)", "stage": "subject", "error": f"{type(exc).__name__}: {exc}"}
+        error = {"fixture": "(arm)", "stage": "arm", "error": f"{type(exc).__name__}: {exc}"}
         return {**head, "fixtures": [f.id for f in fixtures], "errors": [error]}
-    return {**head, **arm, "baselines": baseline_verdicts(fixtures), "errors": []}
+    return {
+        **head, **arm, "errors": [],
+        "baselines": baseline_verdicts(fixtures),
+        "control": counter_metric_failures(run_arm(fixtures, expected_subject())),
+    }
 
 
 def _counter_metrics_gate(report: Report) -> list[str]:
-    """The pair checks, and the check on the checks: each degenerate baseline must be caught.
+    """The pair checks, and the checks on the checks: the right answer passes, each degenerate one is caught.
 
-    A baseline caught only by the protocol floor (too few runs or corpora) was not caught.
+    The protocol floor (too few runs or corpora) is not counted for the controls, and a baseline
+    caught only because something "was not measured" was not caught.
     """
     if report.get("errors"):
         return []  # already failed: nothing was measured
+    unusable = [
+        f"control: the expected analyses themselves fail on these fixtures ({failure})"
+        for failure in report.get("control") or () if not failure.startswith("protocol:")
+    ]
     blind = [
         f"baseline {name} passed every counter-metric: the check cannot see it on these fixtures"
         for name, failures in (report.get("baselines") or {}).items()
-        if all(f.startswith("protocol:") for f in failures)
+        if all(f.startswith("protocol:") or "was not measured" in f for f in failures)
     ]
-    return counter_metric_failures(report) + blind
+    return counter_metric_failures(report) + unusable + blind
 
 
 def _adherence_gate(report: Report) -> list[str]:
@@ -117,8 +155,8 @@ SUITES: Mapping[str, SuiteSpec] = {
         SuiteSpec(
             "counter-metrics", (),
             "The paired checks a degenerate agent fails (#93): stability with discrimination, blanks with evidence, AB/BA order. "
-            "Needs --subject: the replayed expected analysis passes by construction.",
-            gate=_counter_metrics_gate, run=_run_counter_metrics, needs_subject=True,
+            "Needs --subject, which is shown each fixture without its expected answers.",
+            gate=_counter_metrics_gate, run=_run_counter_metrics, needs_subject=True, summary=_arm_lines,
         ),
     )
 }

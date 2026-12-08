@@ -21,12 +21,6 @@ from rubricator.evaluation.suites import SUITES, gate
 
 __all__ = ["load_subject", "register", "run_eval"]
 
-#: What an arm report prints, in order.
-_ARM_NUMBERS = (
-    "stability", "discrimination", "blank_rate_where_evidence", "evidence_availability", "position_consistency",
-)
-
-
 def load_subject(ref: str) -> Subject:
     """The :class:`Subject` ``ref`` (``module:attr``) names, calling it first if it is a factory."""
     module_name, colon, attr = ref.partition(":")
@@ -37,7 +31,10 @@ def load_subject(ref: str) -> Subject:
     except (ImportError, AttributeError) as exc:
         raise ValueError(f'--subject "{ref}" cannot be loaded: {exc}') from exc
     if not isinstance(found, Subject) and callable(found):
-        found = found()
+        try:
+            found = found()
+        except (Exception, SystemExit) as exc:  # a factory that exits must not pass the build
+            raise ValueError(f'--subject "{ref}" could not be made: {type(exc).__name__}: {exc}') from exc
     if not isinstance(found, Subject):
         raise ValueError(f'--subject "{ref}" is not a Subject (it gave a {type(found).__name__}).')
     return found
@@ -77,7 +74,7 @@ def run_eval(
         raise ValueError(f"--fixtures {fixtures} is not a directory.")
     spec = SUITES[suite]
     if spec.needs_subject and not subject:
-        raise ValueError(f'suite "{suite}" needs --subject module:attr: replaying the expected analyses passes it by construction.')
+        raise ValueError(f'suite "{suite}" needs --subject module:attr: there is nothing to check in a replay of the expected analyses.')
     chosen = load_subject(subject) if subject else expected_subject()
     loaded = load_fixtures(file_store(fixtures))
     if spec.run:
@@ -87,14 +84,8 @@ def run_eval(
     key = save_report(report, report_store(out))
     count = len(report.get("perAnalysis", report.get("fixtures", ())))
     print(f"suite {suite}  seed {seed}  fixtures {count}")
-    for name, m in report.get("metrics", {}).items():
-        mean = "n/a" if m["mean"] is None else f"{m['mean']:.3f}"
-        interval = "" if m["interval"] is None else f"  [{m['interval'][0]:.3f}, {m['interval'][1]:.3f}]"
-        print(f"  {name}: mean {mean}{interval}  n={m['n']} not-applicable={m['notApplicable']} errors={m['errors']}")
-    if spec.run:
-        for name in _ARM_NUMBERS:
-            value = report.get(name)
-            print(f"  {name}: {'n/a' if value is None else f'{value:.3f}'}")
+    for line in spec.summary(report):
+        print(line)
     print(f"report: {key}")
     failures = gate(suite, report)
     for failure in failures:
