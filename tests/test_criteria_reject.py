@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from rubricator.compose import build_runtime
-from rubricator.ladder import REJECT_REASON_CODES, REJECT_REASONS, rejection_record
+from rubricator.ladder import REJECT_REASON_CODES, REJECT_REASONS, reject_code_of, rejection_record
 from rubricator.tools.analysis import alternatives_set, analysis_open, criteria_reject, criteria_set, frame_set
 from rubricator.tools.views import analysis_get
 
@@ -185,3 +185,36 @@ def test_a_stored_entry_that_is_not_an_object_is_kept_and_counted_as_unspecified
     store.put_frame("a", frame)
     out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
     assert out["total"] == 2 and {"code": "unspecified", "count": 1} in out["byCode"]
+
+
+@pytest.mark.parametrize("value", [["x"], {"x": 1}])
+def test_a_hand_edited_unhashable_reason_code_is_refused_by_name(store, value) -> None:
+    entry = {"label": "Z", "reason": "r", "reasonCode": value}
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [entry]
+    store.put_frame("a", frame)
+    # The closed schema refuses such an entry at the write; the refusal names it instead of a TypeError.
+    with pytest.raises(ValueError, match=r"rejectedCriteria\[0\].reasonCode"):
+        criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert store.frame("a")["rejectedCriteria"] == [entry]
+    assert reject_code_of(entry) == "unspecified"
+
+
+@pytest.mark.parametrize("value", [["x"], {"x": 1}])
+def test_a_hand_edited_unhashable_reason_is_kept_and_counted(store, value) -> None:
+    entry = {"label": "Z", "reason": value, "reasonCode": "other"}
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [entry]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert out["total"] == 2 and store.frame("a")["rejectedCriteria"][0] == entry
+
+
+@pytest.mark.parametrize("value", ["abc", {"a": 1}, 3])
+def test_a_rejected_criteria_that_is_not_a_list_is_refused_by_name_and_left_as_found(store, value) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = value
+    store.put_frame("a", frame)
+    with pytest.raises(ValueError, match="stored rejectedCriteria .* not a list"):
+        criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert store.frame("a")["rejectedCriteria"] == value
