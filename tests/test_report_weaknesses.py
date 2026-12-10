@@ -183,6 +183,21 @@ def test_a_split_cell_and_an_older_definition_read_as_no_grade_like_a_measure() 
     assert out["lowConfidence"] == []
 
 
+def test_a_high_grade_on_evidence_nobody_can_check_is_listed() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3, ("z", "c1"): 3, ("w", "c1"): 3})
+    cells = {c["alternativeId"]: c["assertions"][0] for c in document["cells"]}
+    for cell in document["cells"]:
+        _with_own_confidence(cell, "high")
+    cells["w"]["confidence"] = "medium"
+    cells["w"].pop("evidence", None)  # uncited but only medium: not listed
+    cells["x"].pop("evidence", None)
+    cells["y"]["evidence"] = [{"id": "e", "target": "t", "sourceType": "agent-inference", "derivedFrom": ["e1"]}]
+    cells["z"]["evidence"] = PRIMARY  # high and checkable: not listed
+    out = _report(document)
+    assert [(r["alternativeId"], r["reason"].split(", but ")[1]) for r in out["confidenceAboveEvidence"]] == [
+        ("x", "a value with no evidence"), ("y", "every ref is the agent's own inference")]
+
+
 def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
     document = _document({("x", "c1"): 3, ("y", "c1"): 3})
     document["criteria"][0]["measurements"] = {"confidence": {"level": "ordinal", "levels": ["low", "medium", "high"]}}

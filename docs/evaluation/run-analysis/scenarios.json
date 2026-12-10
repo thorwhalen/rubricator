@@ -543,6 +543,7 @@
    "report_weaknesses": {
     "agentInferenceOnly": [],
     "analysisId": "tumblers",
+    "confidenceAboveEvidence": [],
     "dominatedAlternatives": [],
     "lowConfidence": [],
     "rescoringPlan": {
@@ -577,7 +578,7 @@
      ]
     },
     "staleCitations": [],
-    "summary": "12 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read; dominance over 4 criteria: 0 dominated, 3 on the front; 12 pivotal cell(s); 0 veto flag(s); 0 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore.",
+    "summary": "12 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; 0 confidenceAboveEvidence; no confidence recorded (no measure, no assertion grades), so lowConfidence and confidenceAboveEvidence cannot be read; dominance over 4 criteria: 0 dominated, 3 on the front; 12 pivotal cell(s); 0 veto flag(s); 0 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore.",
     "thinEvidence": [],
     "traversalLeakageDiagnostic": [],
     "uncited": [],

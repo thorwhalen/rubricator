@@ -889,7 +889,8 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
             {
                 "analysisId": S, "uncited": arr(CELL_REF), "thinEvidence": arr(CELL_REF),
                 "lowConfidence": arr(CELL_REF), "staleCitations": arr(CELL_REF),
-                "agentInferenceOnly": arr(CELL_REF), "dominatedAlternatives": arr(S),
+                "agentInferenceOnly": arr(CELL_REF), "confidenceAboveEvidence": arr(CELL_REF),
+                "dominatedAlternatives": arr(S),
                 "vetoFlags": arr(obj({"alternativeId": S, "criterionId": S, "reason": S},
                                      ("alternativeId", "criterionId", "reason"))),
                 "traversalLeakageDiagnostic": arr(obj(
@@ -901,7 +902,7 @@ FROZEN_TOOLS: tuple[ToolSpec, ...] = (
                 "summary": S,
             },
             ("analysisId", "uncited", "thinEvidence", "lowConfidence", "staleCitations",
-             "agentInferenceOnly", "dominatedAlternatives", "vetoFlags",
+             "agentInferenceOnly", "confidenceAboveEvidence", "dominatedAlternatives", "vetoFlags",
              "traversalLeakageDiagnostic", "rescoringPlan", "summary"),
         ),
     ),

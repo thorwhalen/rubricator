@@ -14,6 +14,8 @@ of cells (``alternativeId``, ``criterionId``, ``reason``) on the ``score`` measu
   definition, lower median, a split cell reads as nothing), so the separate measure wins
   when both exist. The summary says which source was read, or that an analysis recording
   neither has nothing here.
+- **confidenceAboveEvidence**: that same reading sits on the *highest* level while the cell
+  is uncited, thinly cited or inference only: the confidence claims more than the evidence shows.
 
 **Dominance** is comparanda's necessary dominance over intervals: an observed value
 is ``[v, v]``, a contingent blank is the criterion's declared range, a structural
@@ -123,7 +125,14 @@ def report_weaknesses(
                   if inapplicable(*k) or _structural_blank(cells.get((*k, _SCORE)), document, values[k])}
 
     evidence = _evidence_findings(order, cells)
-    low_confidence, confidence_seen = _low_confidence(order, cells, criteria, reduced, _steps)
+    low_confidence, high_confidence, confidence_seen = _confidence_extremes(order, cells, criteria, reduced, _steps)
+    above_evidence = [
+        _ref(key, f"{high_confidence[key]}, but {ref['reason']}")
+        for kind in ("uncited", "thin", "inference")
+        for ref in evidence[kind]
+        if (key := (ref["alternativeId"], ref["criterionId"])) in high_confidence
+    ]
+    above_evidence.sort(key=lambda r: order.index((r["alternativeId"], r["criterionId"])))
 
     basis = [c for c in criteria if _admits_dominance(measurements[c])]
     weighted = _checked_weights(weights, criteria, basis)
@@ -161,7 +170,7 @@ def report_weaknesses(
     lists = {
         "uncited": evidence["uncited"], "thinEvidence": evidence["thin"],
         "lowConfidence": low_confidence, "staleCitations": evidence["stale"],
-        "agentInferenceOnly": evidence["inference"],
+        "agentInferenceOnly": evidence["inference"], "confidenceAboveEvidence": above_evidence,
     }
     return {
         "analysisId": analysis_id,
@@ -226,29 +235,38 @@ def _evidence_findings(order: Sequence[Key], cells: Mapping[tuple, Any]) -> dict
 _SOURCE_PHRASE = {"measure": "confidence measure", "assertion": "assertions' own grades", "both": "confidence measure and the assertions' own grades"}
 
 
-def _low_confidence(order, cells, criteria, reduced, steps) -> tuple[list[dict[str, str]], str | None]:
-    """Cells at the bottom of their confidence, and which source was read (``None``: neither exists).
+def _confidence_extremes(
+    order, cells, criteria, reduced, steps
+) -> tuple[list[dict[str, str]], dict[Key, str], str | None]:
+    """Cells at the bottom of their confidence, cells at the top (with why), and the source read.
+
+    The source is ``None`` when neither exists.
 
     The declared ``confidence`` measure wins; the score scale is never a confidence scale. A cell
     with no such measure falls back to its own assertions' ``confidence`` grade.
     """
-    from rubricator.tools.aggregate import assertion_confidence
+    from rubricator.tools.aggregate import CONFIDENCE_RANKS, assertion_confidence
 
-    found, sources = [], set()
+    found, high, sources = [], {}, set()
     for key in order:
         own = (criteria[key[1]].get("measurements") or {}).get(_CONFIDENCE)
         if (*key, _CONFIDENCE) in cells and own:
             sources.add("measure")
             row = reduced(key, _CONFIDENCE)
             levels = steps(own)
-            if row and row["reduced"] is not None and levels and row["reduced"] == levels[0]:
-                found.append(_ref(key, f"confidence at the lowest level of its scale ({levels[0]})"))
+            if row and row["reduced"] is not None and levels:
+                if row["reduced"] == levels[0]:
+                    found.append(_ref(key, f"confidence at the lowest level of its scale ({levels[0]})"))
+                elif row["reduced"] == levels[-1]:
+                    high[key] = f"confidence at the highest level of its scale ({levels[-1]})"
         elif (rank := assertion_confidence(cells.get((*key, _SCORE)), defined_in=criteria[key[1]].get("definedInVersion"))) is not None:
             sources.add("assertion")
             if rank == 1:
                 found.append(_ref(key, "the assertion's own confidence is low"))
+            elif rank == max(CONFIDENCE_RANKS.values()):
+                high[key] = "the assertion's own confidence is high"
     source = "both" if len(sources) == 2 else next(iter(sources), None)
-    return found, source
+    return found, high, source
 
 
 # --- dominance and perturbation -----------------------------------------------------------
@@ -485,7 +503,7 @@ def _summary(*, scored, lists, top_k, front, dominated, basis, excluded, pivotal
 
     parts = [f"{scored} scored cell(s)", *(count(n, f) for n, f in lists.items())]
     if confidence_seen is None:
-        parts.append("no confidence recorded (no measure, no assertion grades), so lowConfidence cannot be read")
+        parts.append("no confidence recorded (no measure, no assertion grades), so lowConfidence and confidenceAboveEvidence cannot be read")
     else:
         parts.append(f"lowConfidence read from the {_SOURCE_PHRASE[confidence_seen]}")
     if basis:
