@@ -210,6 +210,11 @@ def test_a_grade_is_set_against_its_own_assertions_evidence_not_a_colleagues() -
     y["assertions"] = [high_bare, middling]  # reduces to medium, and one grade is still unsupported
     out = _report(document)
     assert [r["alternativeId"] for r in out["confidenceAboveEvidence"]] == ["y"]
+    y["assertions"][1]["confidence"] = "low"  # split grades reduce to nothing, but they were recorded
+    x["assertions"] = []
+    out = _report(document)
+    assert [r["alternativeId"] for r in out["confidenceAboveEvidence"]] == ["y"]
+    assert "no confidence recorded" not in out["summary"]
 
 
 def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
