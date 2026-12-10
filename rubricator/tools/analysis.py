@@ -1058,6 +1058,11 @@ def measures_write(
     # The record the store holds for this author, not the argument: a later call cannot
     # restate the model a stored assertion was signed under (#99).
     signer = next(a for a in contribution["authors"] if a["id"] == author["id"])
+    if signer["id"] == contributor_id:  # as the merged document will show it (#347)
+        from rubricator.merge import reconciled_record
+
+        declared = next((a for a in frame.get("authors", []) if a.get("id") == contributor_id), None)
+        signer = reconciled_record(declared, signer)
     if facts is not None and signer.get("kind") != "agent":
         # the stored record decides who signs: a call cannot make a person's draw an agent's pass.
         # (Without a procedure a stored record never locks its contributor out: see
