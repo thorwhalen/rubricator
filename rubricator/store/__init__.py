@@ -732,13 +732,8 @@ class AnalysisStore:
         overrides: list[str] = []
         frame = self.frame(analysis_id)
         contributions = self.contributions(analysis_id)
-        loaded: list[Any] = []
-
-        def renditions():  # kept as they are read: the markers come from the same load (#342)
-            loaded.extend(self.renditions(analysis_id))
-            yield from loaded
-
-        merged = merge_contributions(frame, contributions, renditions=renditions(), overrides=overrides)
+        loaded = self.renditions(analysis_id)  # the markers come from the same load (#342)
+        merged = merge_contributions(frame, contributions, renditions=loaded, overrides=overrides)
         document = stamp_version(self._project_markers(analysis_id, merged, frame=frame, renditions=loaded))
         _warn_overrides(overrides)
         return document
@@ -787,7 +782,6 @@ class AnalysisStore:
         loaded: list[Any] = []  # every rendition that parsed, left out or not: its marker still marks
 
         def rendition_trial(key: str, document: dict[str, Any]) -> None:
-            loaded.append(document)
             merge_contributions(frame, [], renditions=[document])
             self._refuse_off_contract(
                 [(document, "/properties/renditions/items", "$")], "rendition"
@@ -796,7 +790,8 @@ class AnalysisStore:
         kept = {
             key: r
             for key in sorted(self._keys(prefix))
-            if (r := self._mergeable(key, lambda d, k=key: rendition_trial(k, d), skipped))
+            if (r := self._mergeable(
+                key, lambda d, k=key: rendition_trial(k, d), skipped, parsed=loaded.append))
             is not None
         }
         # A rendition the frame already holds is shadowed by it (#159): named,
@@ -897,10 +892,16 @@ class AnalysisStore:
         key: str,
         trial: Callable[[dict[str, Any]], Any],
         skipped: list[dict[str, str]],
+        *,
+        parsed: Callable[[Any], None] = lambda document: None,
     ) -> dict[str, Any] | None:
-        """The document at ``key`` if ``trial`` merges it; else ``None``, and why in ``skipped``."""
+        """The document at ``key`` if ``trial`` merges it; else ``None``, and why in ``skipped``.
+
+        ``parsed`` gets whatever the file parses to, before any check: left out or not.
+        """
         try:
             document = self._read(key)
+            parsed(document)
             _writable_back_out(document)
             trial(document)
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as error:
