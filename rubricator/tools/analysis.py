@@ -2282,7 +2282,12 @@ def _as_stored(value: Any) -> Any:
 
     try:
         return json.loads(json.dumps(value, allow_nan=False))
-    except ValueError:
+    except ValueError as error:
+        if "integer string conversion" in str(error):  # Python's digit limit, not a NaN
+            raise ValueError(
+                "refused, nothing was written: a whole number has more digits than can be written "
+                "as JSON. Record a qualified blank instead."
+            ) from None
         raise ValueError(
             "refused, nothing was written: a number is NaN or infinite, which JSON cannot "
             "carry and the companion's renderer refuses. Record a qualified blank instead."
