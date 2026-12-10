@@ -79,7 +79,7 @@ def _namespaced(contributor_id: str, assertion_id: str) -> str:
 
 
 class AuthorshipWarning(UserWarning):
-    """A contributor's own record replaced the frame's for the same id (#197)."""
+    """A contributor's own record and the frame's differ for the same id (#197, #347)."""
 
 
 def _own_record_wins(
@@ -88,19 +88,22 @@ def _own_record_wins(
     declared_by: dict[str, str],
     frame_authors: dict[str, Any],
     roster: Collection[str],
-) -> list[str]:
-    """A contributor's own author record wins over the frame's record for the same id (#197).
+) -> tuple[list[str], set[str]]:
+    """A contributor's own ``displayName`` wins over the frame's for the same id (#197, #347).
 
-    The frame keeps its authority over who is in the analysis, not over what a person says about
-    themselves: a person must be able to correct how they are named and typed, and a frame (a
-    hand-editable file) must not be able to relabel them. Only the record for the contributor's own
+    The frame keeps its authority over who is in the analysis and what each author is
+    (``kind``, ``agent`` and every other field); a contributor may say what they are called.
+    Naming oneself is not reclassifying: a file must not turn a declared agent into a human,
+    whose assertions would then count as independent human judgment. Only the record for the contributor's own
     id, only when the frame gives that id to no principal (a frame persona stays the frame's, and
     stays signable only by its principal), and only when the file's own record passes
     :func:`_check_author`: anything else is left to the checks that follow, which refuse it. Done
     before any file is read for its signatures, so the outcome does not depend on the order
-    contributions are given in. Returns one message per record replaced.
+    contributions are given in. Returns one message per record that differed, and the ids
+    reconciled here.
     """
     won: list[str] = []
+    reconciled: set[str] = set()
     for contributor_id, contribution in contributions:
         for author in contribution.get("authors", []):
             if author.get("id") != contributor_id or contributor_id not in frame_authors:
@@ -113,14 +116,18 @@ def _own_record_wins(
                 _check_author(contributor_id, author, roster=roster)
             except MergeProblem:
                 continue
+            declared = frame_authors[contributor_id]
+            record = {**declared, "displayName": author["displayName"]} if "displayName" in author else declared
+            ignored = sorted(k for k in {*author, *declared} - {"displayName"} if author.get(k) != declared.get(k))
             won.append(
                 f'the frame declares author "{contributor_id}" differently from contribution '
-                f'"{contributor_id}", which describes itself; the contribution\'s own record is used '
-                "(the frame's is ignored for this id)."
+                f'"{contributor_id}", which describes itself; its displayName is used'
+                + (f", and the frame's {', '.join(ignored)} (the contribution's is ignored)." if ignored else ".")
             )
-            authors[contributor_id] = frame_authors[contributor_id] = author
-            declared_by[contributor_id] = f'contribution "{contributor_id}"'
-    return won
+            authors[contributor_id] = frame_authors[contributor_id] = record
+            reconciled.add(contributor_id)
+            break
+    return won, reconciled
 
 
 def merge_contributions(
@@ -138,8 +145,8 @@ def merge_contributions(
     ``contributors`` is every contributor id whose identity a persona may not
     take; it defaults to the ids in ``contributions``, and a caller merging one
     file on trial passes the whole roster, so the trial refuses what the joint
-    merge would. ``overrides`` collects the ids whose own record replaced the
-    frame's (#197); left ``None``, each is reported as an :class:`AuthorshipWarning`.
+    merge would. ``overrides`` collects a message for each contributor whose own
+    record differs from the frame's (#197, #347); left ``None``, each is reported as an :class:`AuthorshipWarning`.
     Two pairs with one contributor id are refused: which file is meant cannot be told.
 
     >>> frame = {'id': 'a1', 'schemaVersion': 1, 'subject': {'question': 'which?'},
@@ -183,7 +190,7 @@ def merge_contributions(
             f"contributor id(s) {', '.join(duplicated)} given more than once; one id names one file, "
             "and which is meant cannot be told."
         )
-    won = _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
+    won, reconciled = _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
     if overrides is not None:
         overrides.extend(won)
     else:
@@ -197,6 +204,8 @@ def merge_contributions(
             _check_one_record(contributor_id, author, own.get(author["id"], author), "itself")
             own[author["id"]] = author
         for author_id, author in own.items():
+            if author_id == contributor_id and author_id in reconciled:
+                continue
             if author_id in authors:
                 _check_one_record(
                     contributor_id, author, authors[author_id], declared_by[author_id]
