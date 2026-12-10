@@ -25,6 +25,7 @@ import math
 import json
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Literal
@@ -224,9 +225,18 @@ class SchemaSource:
 
         validator = self._fragment_validator(pointer)
         errors = sorted(validator.iter_errors(value), key=lambda e: [str(p) for p in e.path])
+        no_number = not pointer and declared_version(value) is None
+        if no_number:  # one line for it, not one per rule it breaks
+            errors = [e for e in errors if list(e.absolute_path) != ["schemaVersion"] or e.validator == "const"]
+
+        def line(e: Any) -> str:
+            if no_number and list(e.absolute_path) == ["schemaVersion"]:
+                return f"at {root}.schemaVersion: {_not_whole(value['schemaVersion'])}"  # not "4 was expected"
+            return explain(e, root=root)
+
         return [
             (
-                explain(e, root=root),
+                line(e),
                 json.dumps(
                     [[p for p in e.absolute_path if not isinstance(p, int)], e.validator,
                      e.message, e.instance],
@@ -279,20 +289,29 @@ class SchemaSource:
         declared = declared_version(document)
         if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
+        # A value that is no whole number gets its own problem, first, in place of "4 was expected".
+        no_number = isinstance(document, dict) and "schemaVersion" in document and declared is None
         problems = [
             SchemaProblem(
                 path=".".join(str(p) for p in err.absolute_path),
                 message=err.message,
             )
-            for err in sorted(self._validator.iter_errors(document), key=str)
+            # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
+            for err in sorted(
+                self._validator.iter_errors(document),
+                key=lambda e: ([str(p) for p in e.absolute_path], e.message),
+            )
+            if not (no_number and list(err.absolute_path) == ["schemaVersion"])
         ]
-        version = declared_version(document)
-        if version is not None and version not in self.supported_versions:
+        if no_number:
+            message = _not_whole(document["schemaVersion"])
+            problems.insert(0, SchemaProblem(path="schemaVersion", message=message))
+        if declared is not None and declared not in self.supported_versions:
             problems.append(
                 SchemaProblem(
                     path="schemaVersion",
                     message=(
-                        f"document declares schema version {version}; this build supports "
+                        f"document declares schema version {_shown(declared)}; this build supports "
                         f"{', '.join(map(str, self.supported_versions))}"
                     ),
                 )
@@ -359,6 +378,23 @@ def _vendored() -> SchemaSource:
         schema=newest.schema, origin="published", located_at=newest.located_at,
         supported_versions=tuple(sorted(EMITS)), by_version=True,
     )
+
+
+def _shown(value: Any, *, max_chars: int = 40) -> str:
+    """``value`` short enough for a message: a huge number in scientific form.
+
+    >>> _shown(1.5), _shown(float("inf")), _shown("4"), _shown(10**400), _shown(1e308)
+    ('1.5', 'inf', "'4'", '1.000e+400', '1.000e+308')
+    """
+    large = isinstance(value, int) or (isinstance(value, float) and math.isfinite(value))
+    if large and abs(value) >= 10**15:
+        return f"{Decimal(value):.3e}"  # Decimal prints an int past Python's digit limit
+    text = repr(value)
+    return text if len(text) <= max_chars else text[: max_chars - 3] + "..."
+
+
+def _not_whole(value: Any) -> str:
+    return f"schemaVersion must be a whole number, not {_shown(value)}"
 
 
 def declared_version(document: Any) -> int | None:
