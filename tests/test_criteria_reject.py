@@ -226,3 +226,14 @@ def test_a_stored_non_string_reason_never_swallows_the_same_text_given_as_a_stri
     store.put_frame("a", frame)
     out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "['r']"}])
     assert out["written"] == 1
+
+
+def test_a_write_that_lowers_the_version_does_not_count_later_content_as_stored(store) -> None:
+    frame = store.frame("a")
+    frame["schemaVersion"] = "abc"
+    frame["criteria"][0]["defaultMeasurement"] = {"level": "ordinal", "range": {"min": 1, "max": 5}, "neutral": 3}
+    frame["rejectedCriteria"] = [{"label": "Z", "reason": "r", "reasonCode": "bogus"}]
+    store.put_frame("a", frame)
+    with pytest.raises(ValueError, match="refused"):
+        criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "merged-into", "reason": "r", "mergedIntoId": "speed"}])
+    assert store.frame("a")["schemaVersion"] == "abc"

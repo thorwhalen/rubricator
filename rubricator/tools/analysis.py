@@ -826,11 +826,11 @@ def criteria_reject(
     def key(e: Mapping[str, Any]) -> tuple[Any, ...]:
         # A hand-edited entry may hold a list or an object here: its repr stands in so the key hashes,
         # tagged so that it never equals a string a caller gave.
-        code, reason = (
+        label, code, reason = (
             v if v is None or isinstance(v, str) else ("not a string", repr(v))
-            for v in (e.get("reasonCode"), e.get("reason"))
+            for v in (e.get("label", ""), e.get("reasonCode"), e.get("reason"))
         )
-        return str(e.get("label", "")).casefold(), code, reason
+        return label.casefold() if isinstance(label, str) else label, code, reason
 
     recorded = {key(e) for e in stored if isinstance(e, Mapping)}
     # New entries go through the same migration, so the stored form is a fixed point: a merge whose own
@@ -2255,12 +2255,13 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     list reordering moved is still the stored one, and a new value breaking the
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
-    # Both are checked against the contract of the frame being written: a write that raises the version
-    # would otherwise meet a stored problem worded differently and take it for a new one (#359).
     contract = _frame_contract(frame)
     try:
         current = store.frame(analysis_id)
-        stored = contract.identified_refusals(_as_stored(current))
+        # A write that raises the version judges the stored frame by the new contract too, or a stored
+        # problem, worded differently there, reads as new (#359). Never by a lower contract than its own:
+        # that would count what the lower version lacks as already stored.
+        stored = max(contract, _frame_contract(current), key=_contract_rank).identified_refusals(_as_stored(current))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
@@ -2287,6 +2288,13 @@ def _frame_contract(frame: Any):
 
     declared = declared_version(frame)
     return vendored_schema(declared) if declared in EMITS else _contract()
+
+
+def _contract_rank(contract: Any) -> int:
+    """Where a vendored contract stands among the versions emitted: a later one accepts more."""
+    from rubricator.schema.source import EMITS, vendored_schema
+
+    return next((v for v in EMITS if vendored_schema(v) is contract), max(EMITS) + 1)
 
 
 def _as_stored(value: Any) -> Any:
