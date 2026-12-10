@@ -68,7 +68,7 @@ def test_ben_s_scores_never_display_under_another_record() -> None:
 
 
 def test_a_contributor_s_own_record_wins_over_the_frame_s_with_a_warning() -> None:
-    """#197: a person can correct how they are named and typed; the frame cannot relabel them."""
+    """#197: a person can correct how they are named; the frame cannot rename them."""
     frame = {**FRAME, "authors": [_human("ben", "Ana Smith")]}
     own = _contribution([_human("ben", "Ben")], "ben")
     with pytest.warns(AuthorshipWarning, match='declares author "ben" differently'):
@@ -298,3 +298,23 @@ def test_a_read_reports_an_override_after_the_merge_and_an_escalated_warning_is_
         warnings.simplefilter("error")
         with pytest.raises(AuthorshipWarning):  # the host asked for errors: the read reports it, nothing is skipped silently
             store.read_skipping("a1")
+
+
+def test_a_contributor_s_own_record_cannot_retype_a_frame_agent_as_human() -> None:
+    """#347: naming oneself is allowed, reclassifying is not."""
+    agent = {"id": "gpt", "displayName": "GPT", "kind": "agent", "agent": {"model": "m-1"}}
+    frame = {**FRAME, "authors": [agent]}
+    claim = _contribution([_human("gpt", "Dr. Smith")], "gpt")
+    with pytest.warns(AuthorshipWarning, match="its agent, kind is not|its kind is not|its agent, kind"):
+        merged = merge_contributions(frame, [("gpt", claim)])
+    assert merged["authors"] == [{**agent, "displayName": "Dr. Smith"}]
+    assert [a["authorId"] for c in merged["cells"] for a in c["assertions"]] == ["gpt"]
+
+
+def test_a_frame_cannot_turn_a_self_declared_agent_into_a_human() -> None:
+    """#347 the other way round: either side saying agent makes it an agent."""
+    own = {"id": "gpt", "displayName": "GPT", "kind": "agent", "agent": {"model": "m-1"}}
+    frame = {**FRAME, "authors": [_human("gpt", "Dr. Smith")]}
+    with pytest.warns(AuthorshipWarning):
+        merged = merge_contributions(frame, [("gpt", _contribution([own], "gpt"))])
+    assert merged["authors"] == [own]

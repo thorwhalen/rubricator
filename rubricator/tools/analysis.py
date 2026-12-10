@@ -771,9 +771,16 @@ def criteria_reject(
     from rubricator.surface.frozen import REJECTED_CRITERION
 
     frame = store.frame(analysis_id)
+    stored_rejects = frame.get("rejectedCriteria")
     live = {c["id"]: c for c in frame.get("criteria", []) if isinstance(c, Mapping) and "id" in c}
     names = {str(k).casefold() for k in live} | {str(c.get("label", "")).casefold() for c in live.values()}
     problems = _unknown_keys_of(rejected, REJECTED_CRITERION, "$.rejected")
+    if stored_rejects is not None and not isinstance(stored_rejects, list):
+        problems.append(
+            f"the stored rejectedCriteria of this analysis is a {type(stored_rejects).__name__}, not a list, "
+            "and the record only grows, so it is not replaced. Repair the stored frame (make it a list of "
+            "objects, or remove the key), then record again"
+        )
     new: list[dict[str, Any]] = []
     for i, r in enumerate(rejected):
         if not isinstance(r, Mapping):
@@ -809,7 +816,7 @@ def criteria_reject(
     # The record only grows: every stored entry is kept (in the v2 shape). A pre-v2 entry is folded
     # only into its exact migrated twin, every field equal, never into one that differs in any field.
     kept: list[tuple[Any, bool]] = []  # (entry in the v2 shape, whether it was migrated)
-    for e in frame.get("rejectedCriteria", []):
+    for e in stored_rejects or []:
         m = migrate_rejection(e) if isinstance(e, Mapping) else e
         migrated = isinstance(e, Mapping) and m != e
         if not any(m == other and (migrated or was) for other, was in kept):
@@ -817,7 +824,13 @@ def criteria_reject(
     stored = [m for m, _ in kept]
 
     def key(e: Mapping[str, Any]) -> tuple[Any, ...]:
-        return str(e.get("label", "")).casefold(), e.get("reasonCode"), e.get("reason")
+        # A hand-edited entry may hold a list or an object here: its repr stands in so the key hashes,
+        # tagged so that it never equals a string a caller gave.
+        label, code, reason = (
+            v if v is None or isinstance(v, str) else ("not a string", repr(v))
+            for v in (e.get("label", ""), e.get("reasonCode"), e.get("reason"))
+        )
+        return label.casefold() if isinstance(label, str) else label, code, reason
 
     recorded = {key(e) for e in stored if isinstance(e, Mapping)}
     # New entries go through the same migration, so the stored form is a fixed point: a merge whose own
@@ -830,7 +843,8 @@ def criteria_reject(
     frame["rejectedCriteria"] = [*stored, *fresh]
     _stamp_for_content(frame)
     v2_codes = set(REJECT_REASON_CODES.values()) - {"merged"}  # the reason codes schema v1 lacks (#311)
-    if any(isinstance(e, Mapping) and e.get("reasonCode") in v2_codes for e in frame["rejectedCriteria"]):
+    codes = (e.get("reasonCode") for e in frame["rejectedCriteria"] if isinstance(e, Mapping))
+    if any(isinstance(code, str) and code in v2_codes for code in codes):
         # A frame no version accepts (a problem stored before its check) falls back to its declared
         # version above; the v2 codes still need v2, whatever else the frame holds.
         frame["schemaVersion"] = max(frame["schemaVersion"], 2)
@@ -1044,6 +1058,11 @@ def measures_write(
     # The record the store holds for this author, not the argument: a later call cannot
     # restate the model a stored assertion was signed under (#99).
     signer = next(a for a in contribution["authors"] if a["id"] == author["id"])
+    if signer["id"] == contributor_id:  # as the merged document will show it (#347)
+        from rubricator.merge import reconciled_record
+
+        declared = next((a for a in frame.get("authors", []) if a.get("id") == contributor_id), None)
+        signer = reconciled_record(declared, signer)
     if facts is not None and signer.get("kind") != "agent":
         # the stored record decides who signs: a call cannot make a person's draw an agent's pass.
         # (Without a procedure a stored record never locks its contributor out: see
@@ -2241,15 +2260,19 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     list reordering moved is still the stored one, and a new value breaking the
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
+    contract = _frame_contract(frame)
     try:
         current = store.frame(analysis_id)
-        stored = _frame_contract(current).identified_refusals(_as_stored(current))
+        # A write that raises the version judges the stored frame by the new contract too, or a stored
+        # problem, worded differently there, reads as new (#359). Never by a lower contract than its own:
+        # that would count what the lower version lacks as already stored.
+        stored = max(contract, _frame_contract(current), key=_contract_rank).identified_refusals(_as_stored(current))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
     before = Counter(identity for _, identity in stored)
     introduced = []
-    for line, identity in _frame_contract(frame).identified_refusals(_as_stored(frame)):
+    for line, identity in contract.identified_refusals(_as_stored(frame)):
         if before[identity]:
             before[identity] -= 1
         else:
@@ -2272,6 +2295,13 @@ def _frame_contract(frame: Any):
     return vendored_schema(declared) if declared in EMITS else _contract()
 
 
+def _contract_rank(contract: Any) -> int:
+    """Where a vendored contract stands among the versions emitted: a later one accepts more."""
+    from rubricator.schema.source import EMITS, vendored_schema
+
+    return next((v for v in EMITS if vendored_schema(v) is contract), max(EMITS) + 1)
+
+
 def _as_stored(value: Any) -> Any:
     """``value`` as the store will write it: a tuple is a JSON array once stored.
 
@@ -2282,7 +2312,12 @@ def _as_stored(value: Any) -> Any:
 
     try:
         return json.loads(json.dumps(value, allow_nan=False))
-    except ValueError:
+    except ValueError as error:
+        if "integer string conversion" in str(error):  # Python's digit limit, not a NaN
+            raise ValueError(
+                "refused, nothing was written: a whole number has more digits than this build can "
+                "write (Python's limit). Record a qualified blank instead."
+            ) from None
         raise ValueError(
             "refused, nothing was written: a number is NaN or infinite, which JSON cannot "
             "carry and the companion's renderer refuses. Record a qualified blank instead."

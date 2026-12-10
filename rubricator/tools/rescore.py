@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+from rubricator.merge import reconciled_record
 from rubricator.rules import live_assertions
 from rubricator.store import AnalysisStore
 
@@ -106,8 +107,11 @@ def measures_rescore_context(
     kinds: dict[tuple[str, str], str | None] = {}
     models: dict[tuple[str, str], str | None] = {}
     claims: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    declared = {a.get("id"): a for a in frame.get("authors", []) or []}
     for cid, contribution in contributions:
         for a in contribution.get("authors", []) or []:
+            if a.get("id") == cid:
+                a = reconciled_record(declared.get(cid), a)  # what the merged document shows (#347)
             kinds[(cid, a.get("id"))] = a.get("kind")
             agent = a.get("agent") if isinstance(a.get("agent"), Mapping) else {}
             models[(cid, a.get("id"))] = agent.get("model")

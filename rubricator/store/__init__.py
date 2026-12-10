@@ -176,6 +176,32 @@ def _warn_overrides(overrides: list[str]) -> None:
         warnings.warn(message, AuthorshipWarning, stacklevel=3)
 
 
+def _renditions_of(frame: Any) -> list[Any]:
+    """The renditions a stored frame holds, however damaged the frame."""
+    found = frame.get("renditions") if isinstance(frame, Mapping) else None
+    return found if isinstance(found, list) else []
+
+
+def _reasons(marker: Any) -> list[str]:
+    """The reasons a marker states; none when it is damaged (it marks all the same)."""
+    reasons = marker.get("reasons") if isinstance(marker, dict) else None
+    return [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else []
+
+
+def _declared_markers(renditions: Iterable[Any]) -> dict[str, list[str]]:
+    """The renditions that carry ``agentProduced``, by id, with their stated reasons.
+
+    The key's presence marks, whatever it holds: a damaged marker must still mark.
+
+    >>> _declared_markers([{"id": "a", "agentProduced": 1}, {"id": "b"}, "junk"])
+    {'a': []}
+    """
+    return {
+        r["id"]: _reasons(r["agentProduced"]) for r in renditions
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and "agentProduced" in r
+    }
+
+
 def _usable_id(value: str) -> bool:
     """Whether :func:`check_id` accepts ``value``."""
     try:
@@ -704,12 +730,11 @@ class AnalysisStore:
         from rubricator.merge import merge_contributions, stamp_version
 
         overrides: list[str] = []
-        document = stamp_version(self._project_markers(analysis_id, merge_contributions(
-            self.frame(analysis_id),
-            self.contributions(analysis_id),
-            renditions=self.renditions(analysis_id),
-            overrides=overrides,
-        )))
+        frame = self.frame(analysis_id)
+        contributions = self.contributions(analysis_id)
+        loaded = self.renditions(analysis_id)  # the markers come from the same load (#342)
+        merged = merge_contributions(frame, contributions, renditions=loaded, overrides=overrides)
+        document = stamp_version(self._project_markers(analysis_id, merged, frame=frame, renditions=loaded))
         _warn_overrides(overrides)
         return document
 
@@ -754,6 +779,8 @@ class AnalysisStore:
         contributions, skipped = self.mergeable_contributions(analysis_id, frame=frame)
         prefix = f"analyses/{analysis_id}/renditions/"
 
+        loaded: list[Any] = []  # every rendition that parsed, left out or not: its marker still marks
+
         def rendition_trial(key: str, document: dict[str, Any]) -> None:
             merge_contributions(frame, [], renditions=[document])
             self._refuse_off_contract(
@@ -763,7 +790,8 @@ class AnalysisStore:
         kept = {
             key: r
             for key in sorted(self._keys(prefix))
-            if (r := self._mergeable(key, lambda d, k=key: rendition_trial(k, d), skipped))
+            if (r := self._mergeable(
+                key, lambda d, k=key: rendition_trial(k, d), skipped, parsed=loaded.append))
             is not None
         }
         # A rendition the frame already holds is shadowed by it (#159): named,
@@ -799,7 +827,9 @@ class AnalysisStore:
         from rubricator.merge import stamp_version
 
         _warn_overrides(overrides)
-        return stamp_version(self._project_markers(analysis_id, merged)), skipped
+        return stamp_version(
+            self._project_markers(analysis_id, merged, frame=frame, renditions=loaded)
+        ), skipped
 
     def mergeable_contributions(
         self, analysis_id: str, *, frame: Mapping[str, Any] | None = None
@@ -862,10 +892,16 @@ class AnalysisStore:
         key: str,
         trial: Callable[[dict[str, Any]], Any],
         skipped: list[dict[str, str]],
+        *,
+        parsed: Callable[[Any], None] = lambda document: None,
     ) -> dict[str, Any] | None:
-        """The document at ``key`` if ``trial`` merges it; else ``None``, and why in ``skipped``."""
+        """The document at ``key`` if ``trial`` merges it; else ``None``, and why in ``skipped``.
+
+        ``parsed`` gets whatever the file parses to, before any check: left out or not.
+        """
         try:
             document = self._read(key)
+            parsed(document)
             _writable_back_out(document)
             trial(document)
         except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as error:
@@ -1039,10 +1075,7 @@ class AnalysisStore:
         return records
 
     def _declared_agent_produced(self, analysis_id: str) -> dict[str, list[str]]:
-        """The renditions, in the frame or their own file, that carry ``agentProduced``.
-
-        The key's presence marks, whatever it holds: a damaged marker must still mark.
-        """
+        """:func:`_declared_markers` over the frame's renditions and every rendition file."""
         def renditions():
             prefix = f"analyses/{analysis_id}/renditions/"
             for key in (self.frame_key(analysis_id), *sorted(self._keys(prefix))):
@@ -1050,40 +1083,40 @@ class AnalysisStore:
                     document = self._read(key)
                 except (ValueError, UnicodeDecodeError, KeyError):
                     continue  # an unreadable file is reported by the reads that need it
-                if not isinstance(document, dict):
-                    continue
                 if key.startswith(prefix):
                     yield document
-                elif isinstance(document.get("renditions"), list):
-                    yield from document["renditions"]
+                else:
+                    yield from _renditions_of(document)
 
-        found: dict[str, list[str]] = {}
-        for rendition in renditions():
-            if isinstance(rendition, dict) and isinstance(rendition.get("id"), str):
-                if "agentProduced" in rendition:
-                    held = rendition["agentProduced"]
-                    reasons = held.get("reasons") if isinstance(held, dict) else None
-                    found[rendition["id"]] = (
-                        [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else [])
-        return found
+        return _declared_markers(renditions())
 
-    def _project_markers(self, analysis_id: str, document: dict[str, Any]) -> dict[str, Any]:
-        """Write each marker file onto its rendition in a merged read (schema version 4, #200).
+    def _project_markers(
+        self, analysis_id: str, document: dict[str, Any], *, frame: Any, renditions: Iterable[Any]
+    ) -> dict[str, Any]:
+        """Write each marker onto its rendition in a merged read (schema version 4, #200).
 
-        The files stay the record: nothing here is written back.
+        ``frame`` and ``renditions`` are what the merge already loaded, so no rendition file
+        is read twice (they hold full document text, #342); only the marker files are read
+        here. The files stay the record: nothing here is written back.
         """
-        marked = self.corpus_record_ids(analysis_id, self.AGENT_PRODUCED)
+        marked = _declared_markers((*_renditions_of(frame), *renditions))
+        prefix, suffix = f"analyses/{analysis_id}/corpus/", f"/{self.AGENT_PRODUCED}.json"
+        for key in self._keys(prefix):
+            rendition_id = key[len(prefix):-len(suffix)]
+            if not key.endswith(suffix) or "/" in rendition_id:
+                continue
+            try:
+                record = self._read(key)
+            except (ValueError, UnicodeDecodeError):
+                record = None  # a damaged marker file still marks
+            marked[rendition_id] = _reasons(record)
         if not marked:
             return document
-        records = self.corpus_records(analysis_id)
 
         def _marked(rendition: Any) -> Any:
             if not isinstance(rendition, dict) or rendition.get("id") not in marked:
                 return rendition
-            record = records.get(rendition["id"], {}).get(self.AGENT_PRODUCED, {})
-            reasons = record.get("reasons")
-            reasons = [r for r in reasons if isinstance(r, str)] if isinstance(reasons, list) else []
-            return {**rendition, "agentProduced": {"reasons": reasons}}
+            return {**rendition, "agentProduced": {"reasons": marked[rendition["id"]]}}
 
         document["renditions"] = [_marked(r) for r in document.get("renditions", [])]
         return document

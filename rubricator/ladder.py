@@ -329,6 +329,8 @@ def reject_code_of(entry: Mapping[str, Any]) -> str:
     'unspecified'
     """
     code = entry.get("reasonCode")
+    if not isinstance(code, str):  # hand-edited: a list or an object is no code, and would not hash
+        return "unspecified"
     if code in _REVERSE_CODES:
         return _REVERSE_CODES[code]
     head, sep, _ = str(entry.get("reason", "")).partition(": ")
