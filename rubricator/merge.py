@@ -82,19 +82,38 @@ class AuthorshipWarning(UserWarning):
     """A contributor's own record and the frame's differ for the same id (#197, #347)."""
 
 
+def reconciled_record(declared: Mapping[str, Any] | None, own: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The record of a contributor's own id, from the frame's (``declared``) and their ``own`` (#347).
+
+    The frame's, under the contributor's own ``displayName``, except that nothing turns an
+    agent into a human: if either side says ``agent``, the author is one, since a human's
+    assertions count as independent judgment. ``own`` as it is when the frame declares no
+    such id, or gives it to another principal.
+
+    >>> frame = {"id": "g", "displayName": "G", "kind": "human"}
+    >>> reconciled_record(frame, {"id": "g", "displayName": "Gee", "kind": "agent", "agent": {"model": "m"}})
+    {'id': 'g', 'displayName': 'Gee', 'kind': 'agent', 'agent': {'model': 'm'}}
+    """
+    if declared is None or declared.get("principalId") not in (None, declared.get("id")):
+        return own
+    record = {**declared, "displayName": own["displayName"]} if "displayName" in own else dict(declared)
+    if own.get("kind") == "agent" and declared.get("kind") != "agent":
+        record["kind"] = "agent"
+        if "agent" in own:
+            record["agent"] = own["agent"]
+    return record
+
+
 def _own_record_wins(
     contributions: Sequence[tuple[str, Mapping[str, Any]]],
     authors: dict[str, Any],
-    declared_by: dict[str, str],
     frame_authors: dict[str, Any],
     roster: Collection[str],
 ) -> tuple[list[str], set[str]]:
-    """A contributor's own ``displayName`` wins over the frame's for the same id (#197, #347).
+    """Reconcile each contributor's own record with the frame's for the same id (#197, #347).
 
-    The frame keeps its authority over who is in the analysis and what each author is
-    (``kind``, ``agent`` and every other field); a contributor may say what they are called.
-    Naming oneself is not reclassifying: a file must not turn a declared agent into a human,
-    whose assertions would then count as independent human judgment. Only the record for the contributor's own
+    The frame keeps its authority over who is in the analysis and what each author is; a
+    contributor may say what they are called (:func:`reconciled_record`). Only the record for the contributor's own
     id, only when the frame gives that id to no principal (a frame persona stays the frame's, and
     stays signable only by its principal), and only when the file's own record passes
     :func:`_check_author`: anything else is left to the checks that follow, which refuse it. Done
@@ -117,12 +136,12 @@ def _own_record_wins(
             except MergeProblem:
                 continue
             declared = frame_authors[contributor_id]
-            record = {**declared, "displayName": author["displayName"]} if "displayName" in author else declared
-            ignored = sorted(k for k in {*author, *declared} - {"displayName"} if author.get(k) != declared.get(k))
+            record = reconciled_record(declared, author)
+            ignored = sorted(k for k in {*author, *declared} if author.get(k) != record.get(k))
             won.append(
                 f'the frame declares author "{contributor_id}" differently from contribution '
                 f'"{contributor_id}", which describes itself; its displayName is used'
-                + (f", and the frame's {', '.join(ignored)} (the contribution's is ignored)." if ignored else ".")
+                + (f", and its {', '.join(ignored)} is not." if ignored else ".")
             )
             authors[contributor_id] = frame_authors[contributor_id] = record
             reconciled.add(contributor_id)
@@ -190,7 +209,7 @@ def merge_contributions(
             f"contributor id(s) {', '.join(duplicated)} given more than once; one id names one file, "
             "and which is meant cannot be told."
         )
-    won, reconciled = _own_record_wins(contributions, authors, declared_by, frame_authors, roster)
+    won, reconciled = _own_record_wins(contributions, authors, frame_authors, roster)
     if overrides is not None:
         overrides.extend(won)
     else:

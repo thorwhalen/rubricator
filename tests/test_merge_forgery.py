@@ -305,7 +305,16 @@ def test_a_contributor_s_own_record_cannot_retype_a_frame_agent_as_human() -> No
     agent = {"id": "gpt", "displayName": "GPT", "kind": "agent", "agent": {"model": "m-1"}}
     frame = {**FRAME, "authors": [agent]}
     claim = _contribution([_human("gpt", "Dr. Smith")], "gpt")
-    with pytest.warns(AuthorshipWarning, match="agent, kind"):
+    with pytest.warns(AuthorshipWarning, match="its agent, kind is not|its kind is not|its agent, kind"):
         merged = merge_contributions(frame, [("gpt", claim)])
     assert merged["authors"] == [{**agent, "displayName": "Dr. Smith"}]
     assert [a["authorId"] for c in merged["cells"] for a in c["assertions"]] == ["gpt"]
+
+
+def test_a_frame_cannot_turn_a_self_declared_agent_into_a_human() -> None:
+    """#347 the other way round: either side saying agent makes it an agent."""
+    own = {"id": "gpt", "displayName": "GPT", "kind": "agent", "agent": {"model": "m-1"}}
+    frame = {**FRAME, "authors": [_human("gpt", "Dr. Smith")]}
+    with pytest.warns(AuthorshipWarning):
+        merged = merge_contributions(frame, [("gpt", _contribution([own], "gpt"))])
+    assert merged["authors"] == [own]
