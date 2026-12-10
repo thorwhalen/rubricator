@@ -772,15 +772,15 @@ def criteria_reject(
 
     frame = store.frame(analysis_id)
     stored_rejects = frame.get("rejectedCriteria")
-    if stored_rejects is not None and not isinstance(stored_rejects, list):
-        raise ValueError(
-            f"refused, nothing was written: the stored rejectedCriteria of this analysis is a "
-            f"{type(stored_rejects).__name__}, not a list, and the record only grows, so it is not replaced. "
-            "Repair the stored frame (make it a list of objects, or remove the key), then record again."
-        )
     live = {c["id"]: c for c in frame.get("criteria", []) if isinstance(c, Mapping) and "id" in c}
     names = {str(k).casefold() for k in live} | {str(c.get("label", "")).casefold() for c in live.values()}
     problems = _unknown_keys_of(rejected, REJECTED_CRITERION, "$.rejected")
+    if stored_rejects is not None and not isinstance(stored_rejects, list):
+        problems.append(
+            f"the stored rejectedCriteria of this analysis is a {type(stored_rejects).__name__}, not a list, "
+            "and the record only grows, so it is not replaced. Repair the stored frame (make it a list of "
+            "objects, or remove the key), then record again"
+        )
     new: list[dict[str, Any]] = []
     for i, r in enumerate(rejected):
         if not isinstance(r, Mapping):
@@ -824,8 +824,12 @@ def criteria_reject(
     stored = [m for m, _ in kept]
 
     def key(e: Mapping[str, Any]) -> tuple[Any, ...]:
-        # A hand-edited entry may hold a list or an object here; its repr stands in, so the key hashes.
-        code, reason = (v if v is None or isinstance(v, str) else repr(v) for v in (e.get("reasonCode"), e.get("reason")))
+        # A hand-edited entry may hold a list or an object here: its repr stands in so the key hashes,
+        # tagged so that it never equals a string a caller gave.
+        code, reason = (
+            v if v is None or isinstance(v, str) else ("not a string", repr(v))
+            for v in (e.get("reasonCode"), e.get("reason"))
+        )
         return str(e.get("label", "")).casefold(), code, reason
 
     recorded = {key(e) for e in stored if isinstance(e, Mapping)}
@@ -839,7 +843,8 @@ def criteria_reject(
     frame["rejectedCriteria"] = [*stored, *fresh]
     _stamp_for_content(frame)
     v2_codes = set(REJECT_REASON_CODES.values()) - {"merged"}  # the reason codes schema v1 lacks (#311)
-    if any(isinstance(e, Mapping) and isinstance(e.get("reasonCode"), str) and e["reasonCode"] in v2_codes for e in frame["rejectedCriteria"]):
+    codes = (e.get("reasonCode") for e in frame["rejectedCriteria"] if isinstance(e, Mapping))
+    if any(isinstance(code, str) and code in v2_codes for code in codes):
         # A frame no version accepts (a problem stored before its check) falls back to its declared
         # version above; the v2 codes still need v2, whatever else the frame holds.
         frame["schemaVersion"] = max(frame["schemaVersion"], 2)
@@ -2250,15 +2255,18 @@ def _put_frame(store: AnalysisStore, analysis_id: str, frame: dict[str, Any]) ->
     list reordering moved is still the stored one, and a new value breaking the
     same rule in the same place is still new -- as is a second copy of a stored one.
     """
+    # Both are checked against the contract of the frame being written: a write that raises the version
+    # would otherwise meet a stored problem worded differently and take it for a new one (#359).
+    contract = _frame_contract(frame)
     try:
         current = store.frame(analysis_id)
-        stored = _frame_contract(current).identified_refusals(_as_stored(current))
+        stored = contract.identified_refusals(_as_stored(current))
     except (AnalysisNotFound, KeyError, ValueError):
         stored = []
     # Counted, not collected: a second copy of a stored problem is a new one (#195).
     before = Counter(identity for _, identity in stored)
     introduced = []
-    for line, identity in _frame_contract(frame).identified_refusals(_as_stored(frame)):
+    for line, identity in contract.identified_refusals(_as_stored(frame)):
         if before[identity]:
             before[identity] -= 1
         else:
