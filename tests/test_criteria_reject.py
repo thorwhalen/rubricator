@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from rubricator.compose import build_runtime
-from rubricator.ladder import REJECT_REASON_CODES, REJECT_REASONS, rejection_record
+from rubricator.ladder import REJECT_REASON_CODES, REJECT_REASONS, reject_code_of, rejection_record
 from rubricator.tools.analysis import alternatives_set, analysis_open, criteria_reject, criteria_set, frame_set
 from rubricator.tools.views import analysis_get
 
@@ -185,3 +185,55 @@ def test_a_stored_entry_that_is_not_an_object_is_kept_and_counted_as_unspecified
     store.put_frame("a", frame)
     out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
     assert out["total"] == 2 and {"code": "unspecified", "count": 1} in out["byCode"]
+
+
+@pytest.mark.parametrize("value", [["x"], {"x": 1}, "bogus"])
+def test_a_hand_edited_reason_code_does_not_lock_out_later_rejects(store, value) -> None:
+    entry = {"label": "Z", "reason": "r", "reasonCode": value}
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [entry]
+    store.put_frame("a", frame)
+    # The write raises the frame to v2; the stored problem is still the stored one, not a new one.
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert out["total"] == 2 and store.frame("a")["rejectedCriteria"][0] == entry
+    assert {"code": "unspecified", "count": 1} in out["byCode"]
+    assert reject_code_of(entry) == "unspecified"
+
+
+@pytest.mark.parametrize("value", [["x"], {"x": 1}])
+def test_a_hand_edited_unhashable_reason_is_kept_and_counted(store, value) -> None:
+    entry = {"label": "Z", "reason": value, "reasonCode": "other"}
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [entry]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert out["total"] == 2 and store.frame("a")["rejectedCriteria"][0] == entry
+
+
+@pytest.mark.parametrize("value", ["abc", {"a": 1}, 3])
+def test_a_rejected_criteria_that_is_not_a_list_is_refused_by_name_and_left_as_found(store, value) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = value
+    store.put_frame("a", frame)
+    with pytest.raises(ValueError, match="stored rejectedCriteria .* not a list"):
+        criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "r"}])
+    assert store.frame("a")["rejectedCriteria"] == value
+
+
+def test_a_stored_non_string_reason_never_swallows_the_same_text_given_as_a_string(store) -> None:
+    frame = store.frame("a")
+    frame["rejectedCriteria"] = [{"label": "B", "reason": ["r"], "reasonCode": "user-rejected"}]
+    store.put_frame("a", frame)
+    out = criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "user-rejected", "reason": "['r']"}])
+    assert out["written"] == 1
+
+
+def test_a_write_that_lowers_the_version_does_not_count_later_content_as_stored(store) -> None:
+    frame = store.frame("a")
+    frame["schemaVersion"] = "abc"
+    frame["criteria"][0]["defaultMeasurement"] = {"level": "ordinal", "range": {"min": 1, "max": 5}, "neutral": 3}
+    frame["rejectedCriteria"] = [{"label": "Z", "reason": "r", "reasonCode": "bogus"}]
+    store.put_frame("a", frame)
+    with pytest.raises(ValueError, match="refused"):
+        criteria_reject(store, analysis_id="a", at=AT, rejected=[{"label": "B", "code": "merged-into", "reason": "r", "mergedIntoId": "speed"}])
+    assert store.frame("a")["schemaVersion"] == "abc"
