@@ -14,8 +14,9 @@ of cells (``alternativeId``, ``criterionId``, ``reason``) on the ``score`` measu
   definition, lower median, a split cell reads as nothing), so the separate measure wins
   when both exist. The summary says which source was read, or that an analysis recording
   neither has nothing here.
-- **confidenceAboveEvidence**: that same reading sits on the *highest* level while the cell
-  is uncited, thinly cited or inference only: the confidence claims more than the evidence shows.
+- **confidenceAboveEvidence**: confidence claiming more than the evidence shows. Read from the
+  measure: it sits on the highest level while the cell is uncited, thinly cited or inference only.
+  Read from grades: an assertion graded high whose *own* evidence is so.
 
 **Dominance** is comparanda's necessary dominance over intervals: an observed value
 is ``[v, v]``, a contingent blank is the criterion's declared range, a structural
@@ -126,13 +127,7 @@ def report_weaknesses(
 
     evidence = _evidence_findings(order, cells)
     low_confidence, high_confidence, confidence_seen = _confidence_extremes(order, cells, criteria, reduced, _steps)
-    above_evidence = [
-        _ref(key, f"{high_confidence[key]}, but {ref['reason']}")
-        for kind in ("uncited", "thin", "inference")
-        for ref in evidence[kind]
-        if (key := (ref["alternativeId"], ref["criterionId"])) in high_confidence
-    ]
-    above_evidence.sort(key=lambda r: order.index((r["alternativeId"], r["criterionId"])))
+    above_evidence = _above_evidence(order, cells, criteria, high_confidence, evidence)
 
     basis = [c for c in criteria if _admits_dominance(measurements[c])]
     weighted = _checked_weights(weights, criteria, basis)
@@ -213,18 +208,52 @@ def _structural_blank(cell: Mapping[str, Any] | None, document: Mapping[str, Any
     return False
 
 
+def _evidence_gap(scored: Sequence[Mapping[str, Any]]) -> tuple[str, str] | None:
+    """What is missing under these valued assertions, as ``(kind, reason)``, or ``None``."""
+    refs = [r for a in scored for r in a.get("evidence") or []]
+    if any(not a.get("evidence") for a in scored):
+        return "uncited", "a value with no evidence"
+    if refs and all(r.get("sourceType") == "agent-inference" for r in refs):
+        return "inference", "every ref is the agent's own inference"
+    if refs and not any(r.get("sourceType") in _CHECKABLE_SOURCES and r.get("selectors") for r in refs):
+        return "thin", "no primary or secondary ref with a span to check"
+    return None
+
+
+def _above_evidence(order, cells, criteria, high_measure, evidence) -> list[dict[str, str]]:
+    """The confidence measure is the cell's, so it meets the cell's evidence; a grade is one
+    assertion's, so it meets that assertion's own and never a colleague's."""
+    from rubricator.tools.aggregate import answers_an_older_definition
+
+    gaps = {(r["alternativeId"], r["criterionId"]): r["reason"]
+            for kind in ("uncited", "thin", "inference") for r in evidence[kind]}
+    found = []
+    for key in order:
+        criterion = criteria[key[1]]
+        if (*key, _CONFIDENCE) in cells and (criterion.get("measurements") or {}).get(_CONFIDENCE):
+            if key in high_measure and key in gaps:
+                found.append(_ref(key, f"{high_measure[key]}, but {gaps[key]}"))
+            continue
+        cell = cells.get((*key, _SCORE))
+        for a in live_assertions(cell) if cell else []:
+            if a.get("value") is None or a.get("confidence") != "high":
+                continue
+            if answers_an_older_definition(a, criterion.get("definedInVersion")):
+                continue
+            if gap := _evidence_gap([a]):
+                found.append(_ref(key, f"an assertion graded high, but {gap[1]}"))
+                break
+    return found
+
+
 def _evidence_findings(order: Sequence[Key], cells: Mapping[tuple, Any]) -> dict[str, list[dict[str, str]]]:
     found: dict[str, list[dict[str, str]]] = {"uncited": [], "thin": [], "inference": [], "stale": []}
     for key in order:
         cell = cells.get((*key, _SCORE))
         scored = [a for a in live_assertions(cell) if a.get("value") is not None] if cell else []
         refs = [r for a in scored for r in a.get("evidence") or []]
-        if any(not a.get("evidence") for a in scored):
-            found["uncited"].append(_ref(key, "a value with no evidence"))
-        elif refs and all(r.get("sourceType") == "agent-inference" for r in refs):
-            found["inference"].append(_ref(key, "every ref is the agent's own inference"))
-        elif refs and not any(r.get("sourceType") in _CHECKABLE_SOURCES and r.get("selectors") for r in refs):
-            found["thin"].append(_ref(key, "no primary or secondary ref with a span to check"))
+        if gap := _evidence_gap(scored):
+            found[gap[0]].append(_ref(key, gap[1]))
         stale = sorted({r["check"]["status"] for r in refs
                         if (r.get("check") or {}).get("status") in _STALE_CHECKS})
         if stale:
@@ -238,14 +267,14 @@ _SOURCE_PHRASE = {"measure": "confidence measure", "assertion": "assertions' own
 def _confidence_extremes(
     order, cells, criteria, reduced, steps
 ) -> tuple[list[dict[str, str]], dict[Key, str], str | None]:
-    """Cells at the bottom of their confidence, cells at the top (with why), and the source read.
+    """Cells at the bottom of their confidence, at the top of their measure (why), and the source.
 
     The source is ``None`` when neither exists.
 
     The declared ``confidence`` measure wins; the score scale is never a confidence scale. A cell
     with no such measure falls back to its own assertions' ``confidence`` grade.
     """
-    from rubricator.tools.aggregate import CONFIDENCE_RANKS, assertion_confidence
+    from rubricator.tools.aggregate import assertion_confidence
 
     found, high, sources = [], {}, set()
     for key in order:
@@ -263,8 +292,6 @@ def _confidence_extremes(
             sources.add("assertion")
             if rank == 1:
                 found.append(_ref(key, "the assertion's own confidence is low"))
-            elif rank == max(CONFIDENCE_RANKS.values()):
-                high[key] = "the assertion's own confidence is high"
     source = "both" if len(sources) == 2 else next(iter(sources), None)
     return found, high, source
 

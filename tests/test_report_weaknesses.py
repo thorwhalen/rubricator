@@ -198,6 +198,20 @@ def test_a_high_grade_on_evidence_nobody_can_check_is_listed() -> None:
         ("x", "a value with no evidence"), ("y", "every ref is the agent's own inference")]
 
 
+def test_a_grade_is_set_against_its_own_assertions_evidence_not_a_colleagues() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    x, y = document["cells"]
+    cited = {**x["assertions"][0], "confidence": "high", "evidence": PRIMARY}
+    bare = {**cited, "id": "b", "authorId": "bot2", "evidence": []}
+    bare.pop("confidence")
+    x["assertions"] = [cited, bare]  # the high grade is cited; the uncited one claims nothing
+    high_bare = {**y["assertions"][0], "confidence": "high", "evidence": []}
+    middling = {**high_bare, "id": "m", "authorId": "bot2", "confidence": "medium", "evidence": PRIMARY}
+    y["assertions"] = [high_bare, middling]  # reduces to medium, and one grade is still unsupported
+    out = _report(document)
+    assert [r["alternativeId"] for r in out["confidenceAboveEvidence"]] == ["y"]
+
+
 def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
     document = _document({("x", "c1"): 3, ("y", "c1"): 3})
     document["criteria"][0]["measurements"] = {"confidence": {"level": "ordinal", "levels": ["low", "medium", "high"]}}
