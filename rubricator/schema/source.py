@@ -225,9 +225,18 @@ class SchemaSource:
 
         validator = self._fragment_validator(pointer)
         errors = sorted(validator.iter_errors(value), key=lambda e: [str(p) for p in e.path])
+        no_number = not pointer and declared_version(value) is None
+        if no_number:  # one line for it, not one per rule it breaks
+            errors = [e for e in errors if list(e.absolute_path) != ["schemaVersion"] or e.validator == "const"]
+
+        def line(e: Any) -> str:
+            if no_number and list(e.absolute_path) == ["schemaVersion"]:
+                return f"at {root}.schemaVersion: {_not_whole(value['schemaVersion'])}"  # not "4 was expected"
+            return explain(e, root=root)
+
         return [
             (
-                explain(e, root=root),
+                line(e),
                 json.dumps(
                     [[p for p in e.absolute_path if not isinstance(p, int)], e.validator,
                      e.message, e.instance],
@@ -295,8 +304,8 @@ class SchemaSource:
             if not (no_number and list(err.absolute_path) == ["schemaVersion"])
         ]
         if no_number:
-            value = _shown(document["schemaVersion"])
-            problems.insert(0, SchemaProblem(path="schemaVersion", message=f"schemaVersion must be a whole number, not {value}"))
+            message = _not_whole(document["schemaVersion"])
+            problems.insert(0, SchemaProblem(path="schemaVersion", message=message))
         if declared is not None and declared not in self.supported_versions:
             problems.append(
                 SchemaProblem(
@@ -382,6 +391,10 @@ def _shown(value: Any, *, max_chars: int = 40) -> str:
         return f"{Decimal(value):.3e}"  # Decimal prints an int past Python's digit limit
     text = repr(value)
     return text if len(text) <= max_chars else text[: max_chars - 3] + "..."
+
+
+def _not_whole(value: Any) -> str:
+    return f"schemaVersion must be a whole number, not {_shown(value)}"
 
 
 def declared_version(document: Any) -> int | None:

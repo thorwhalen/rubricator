@@ -2285,8 +2285,8 @@ def _as_stored(value: Any) -> Any:
     except ValueError as error:
         if "integer string conversion" in str(error):  # Python's digit limit, not a NaN
             raise ValueError(
-                "refused, nothing was written: a whole number has more digits than can be written "
-                "as JSON. Record a qualified blank instead."
+                "refused, nothing was written: a whole number has more digits than this build can "
+                "write (Python's limit). Record a qualified blank instead."
             ) from None
         raise ValueError(
             "refused, nothing was written: a number is NaN or infinite, which JSON cannot "

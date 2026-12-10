@@ -31,3 +31,10 @@ def test_an_int_past_the_digit_limit_is_not_called_nan() -> None:
         _as_stored({"a": 10**5000})
     with pytest.raises(ValueError, match="NaN or infinite"):
         _as_stored({"a": float("nan")})
+
+
+@pytest.mark.parametrize("version", [1.5, "4"])
+def test_the_refusals_the_tools_report_say_it_too(version) -> None:
+    lines = SchemaSource.vendored().refusals({"schemaVersion": version})
+    found = [line for line in lines if "schemaVersion" in line.split(":")[0]]
+    assert found == [f"at $.schemaVersion: schemaVersion must be a whole number, not {version!r}"]
