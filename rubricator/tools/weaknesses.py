@@ -274,7 +274,7 @@ def _confidence_extremes(
     The declared ``confidence`` measure wins; the score scale is never a confidence scale. A cell
     with no such measure falls back to its own assertions' ``confidence`` grade.
     """
-    from rubricator.tools.aggregate import CONFIDENCE_RANKS, assertion_confidence
+    from rubricator.tools.aggregate import assertion_confidence, graded_assertions
 
     found, high, sources = [], {}, set()
     for key in order:
@@ -290,7 +290,7 @@ def _confidence_extremes(
                     high[key] = f"confidence at the highest level of its scale ({levels[-1]})"
         elif (cell := cells.get((*key, _SCORE))) is not None:
             # A grade recorded is a source read, even where the grades split and reduce to nothing.
-            if any(a.get("value") is not None and a.get("confidence") in CONFIDENCE_RANKS for a in live_assertions(cell)):
+            if graded_assertions(cell, defined_in=criteria[key[1]].get("definedInVersion")):
                 sources.add("assertion")
             if assertion_confidence(cell, defined_in=criteria[key[1]].get("definedInVersion")) == 1:
                 found.append(_ref(key, "the assertion's own confidence is low"))

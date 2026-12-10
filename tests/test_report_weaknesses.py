@@ -331,3 +331,12 @@ def test_a_criterion_with_neither_levels_nor_thresholds_is_named() -> None:
     out = _report(document, budget=5)
     assert all(r["criterionId"] != "c1" or not r["reason"].startswith("pivotal") for r in out["rescoringPlan"]["rescore"])
     assert "c1 declare no levels and no threshold" in out["summary"]
+
+
+def test_grades_only_on_an_older_definition_are_not_a_source_read() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    cell = _with_own_confidence(document["cells"][0], "low")
+    cell["assertions"][0]["criteriaVersion"] = "1"
+    document["criteria"][0]["definedInVersion"] = "2"
+    out = _report(document)
+    assert out["lowConfidence"] == [] and "no confidence recorded" in out["summary"]
