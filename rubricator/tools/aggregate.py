@@ -224,6 +224,15 @@ CONFIDENCE_RANKS = {"low": 1, "medium": 2, "high": 3}
 _CONFIDENCE_RANK_SCALE = {"level": "ordinal", "levels": [1, 2, 3]}
 
 
+def graded_assertions(cell: Mapping[str, Any], *, defined_in: str | None = None) -> list[Mapping[str, Any]]:
+    """The assertions whose ``confidence`` grade counts: live, valued, on the current definition."""
+    return [
+        a for a in live_assertions(cell)
+        if a.get("value") is not None and isinstance(a.get("confidence"), str)
+        and a["confidence"] in CONFIDENCE_RANKS and not answers_an_older_definition(a, defined_in)
+    ]
+
+
 def assertion_confidence(cell: Mapping[str, Any] | None, *, defined_in: str | None = None) -> int | None:
     """The rank of a cell's own assertions' ``confidence`` grade, reduced as any measure is, or ``None``.
 
@@ -244,8 +253,7 @@ def assertion_confidence(cell: Mapping[str, Any] | None, *, defined_in: str | No
         return None
     graded = [
         {**a, "value": CONFIDENCE_RANKS[a["confidence"]]}
-        for a in live_assertions(cell)
-        if a.get("value") is not None and isinstance(a.get("confidence"), str) and a["confidence"] in CONFIDENCE_RANKS
+        for a in graded_assertions(cell, defined_in=defined_in)
     ]
     if not graded:
         return None

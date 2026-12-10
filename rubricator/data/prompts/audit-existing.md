@@ -1,13 +1,14 @@
 ---
 id: audit-existing
 title: Audit an analysis someone else made
-version: 1
-updated: 2026-10-20
+version: 2
+updated: 2026-12-10
 missing-codes:
   - not-evidenced
   - indeterminate
 changelog:
   - 1 (2026-10-20) — First version (#75). Audits an analysis this session did not make (a colleague's, a consultant's, an import, another agent's) through three reads and no writes, and reports the findings in a fixed block whose last line says nothing was changed. Hypothesis: without it, a model handed someone else's matrix either re-scores the weak cells itself, or follows a tool summary's "next" into writing to an analysis it was only asked to read, and reads the correlations as overlap; with it, the audit stays a report, names the cells whose recorded confidence is higher than their evidence, and finds overlap in the definitions, put to the author as a question.
+  - 2 (2026-12-10) — "Confidence above its evidence" is read from `report_weaknesses`' new `confidenceAboveEvidence` instead of being worked out from `aggregate_assertions`, which carries no per-assertion grade (#355). Hypothesis, not yet measured with a model: on an analysis graded per assertion, the audit names the high grades on thin evidence instead of reporting that the check could not be made.
 ---
 
 # Audit an analysis someone else made
@@ -45,7 +46,7 @@ Three reads, all of them read-only:
 1. `analysis_get` with `view: "criteria"`: every criterion's definition, scale, direction of
    preference and anchors.
 2. `report_weaknesses` with a `budget` (the user's, or 5). Pass `weights` only if the user stated them.
-3. `aggregate_assertions`: each cell's value by measure, which is where recorded confidence is read.
+3. `aggregate_assertions`: each cell's value by measure, and how the assertions on it agree.
 
 **Write nothing.** Not `measures_write`, `measures_mark_missing`, `criteria_set`, `frame_set`,
 `alternatives_set`, and not `frame_confirm` (even its no-decision call records that a question was
@@ -62,9 +63,10 @@ propose the fixes; whether to make them, in whose name, is the author's decision
 - **Confidence above its evidence.** Confidence means evidence quality (high: directly supported by a
   cited source; low: plausible reasoning with little support), not how sure the author felt. A cell
   whose recorded confidence is at the top of its scale while it is uncited, thinly cited or inference
-  only claims more than it shows. Find these by setting each such cell's `confidence` value from
-  `aggregate_assertions` beside the lists above. When no confidence measure is recorded, say the check
-  could not be made, not that none was found.
+  only claims more than it shows. These are `report_weaknesses`' `confidenceAboveEvidence`, read from
+  the `confidence` measure or, where a cell has none, from the grade on its assertions. When the
+  report's summary says no confidence is recorded, say the check could not be made, not that none was
+  found.
 - **Criteria with no direction of preference**: a `preference` of `none`, or none stated. Nobody can
   say which end is better, so the criterion drops out of every dominance and ranking (the summary
   counts it as excluded). Name it.

@@ -946,6 +946,18 @@
    "report_weaknesses": {
     "agentInferenceOnly": [],
     "analysisId": "seed-library",
+    "confidenceAboveEvidence": [
+     {
+      "alternativeId": "kernelry",
+      "criterionId": "yearly-cost",
+      "reason": "confidence at the highest level of its scale (3), but a value with no evidence"
+     },
+     {
+      "alternativeId": "loamly",
+      "criterionId": "volunteer-effort",
+      "reason": "confidence at the highest level of its scale (3), but no primary or secondary ref with a span to check"
+     }
+    ],
     "dominatedAlternatives": [
      "loamly"
     ],
@@ -990,7 +1002,7 @@
      ]
     },
     "staleCitations": [],
-    "summary": "12 scored cell(s); 1 uncited; 2 thinEvidence; 1 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; lowConfidence read from the confidence measure; dominance over 3 criteria: 1 dominated, 2 on the front; 1 excluded (no direction or no declared range); 4 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore.",
+    "summary": "12 scored cell(s); 1 uncited; 2 thinEvidence; 1 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; 2 confidenceAboveEvidence; lowConfidence read from the confidence measure; dominance over 3 criteria: 1 dominated, 2 on the front; 1 excluded (no direction or no declared range); 4 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore.",
     "thinEvidence": [
      {
       "alternativeId": "loamly",
@@ -1986,6 +1998,7 @@
    "report_weaknesses": {
     "agentInferenceOnly": [],
     "analysisId": "seed-library",
+    "confidenceAboveEvidence": [],
     "dominatedAlternatives": [],
     "lowConfidence": [],
     "rescoringPlan": {
@@ -2005,7 +2018,7 @@
      ]
     },
     "staleCitations": [],
-    "summary": "12 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; lowConfidence read from the confidence measure; dominance over 4 criteria: 0 dominated, 3 on the front; 2 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 2 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore.",
+    "summary": "12 scored cell(s); 0 uncited; 0 thinEvidence; 0 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; 0 confidenceAboveEvidence; lowConfidence read from the confidence measure; dominance over 4 criteria: 0 dominated, 3 on the front; 2 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 2 cell(s) to rescore within a budget of 5, 0 criteria to redefine rather than rescore.",
     "thinEvidence": [],
     "traversalLeakageDiagnostic": [
      {
@@ -2997,6 +3010,18 @@
    "report_weaknesses": {
     "agentInferenceOnly": [],
     "analysisId": "seed-library",
+    "confidenceAboveEvidence": [
+     {
+      "alternativeId": "kernelry",
+      "criterionId": "yearly-cost",
+      "reason": "confidence at the highest level of its scale (3), but a value with no evidence"
+     },
+     {
+      "alternativeId": "loamly",
+      "criterionId": "volunteer-effort",
+      "reason": "confidence at the highest level of its scale (3), but no primary or secondary ref with a span to check"
+     }
+    ],
     "dominatedAlternatives": [
      "loamly"
     ],
@@ -3041,7 +3066,7 @@
      ]
     },
     "staleCitations": [],
-    "summary": "12 scored cell(s); 1 uncited; 2 thinEvidence; 1 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; lowConfidence read from the confidence measure; dominance over 3 criteria: 1 dominated, 2 on the front; 1 excluded (no direction or no declared range); 4 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore.",
+    "summary": "12 scored cell(s); 1 uncited; 2 thinEvidence; 1 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; 2 confidenceAboveEvidence; lowConfidence read from the confidence measure; dominance over 3 criteria: 1 dominated, 2 on the front; 1 excluded (no direction or no declared range); 4 pivotal cell(s); 0 veto flag(s); 6 diagnostic correlation(s), none of them a redundancy finding; plan: 5 cell(s) to rescore within a budget of 5, 1 criteria to redefine rather than rescore.",
     "thinEvidence": [
      {
       "alternativeId": "loamly",

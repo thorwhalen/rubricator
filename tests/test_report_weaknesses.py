@@ -183,6 +183,40 @@ def test_a_split_cell_and_an_older_definition_read_as_no_grade_like_a_measure() 
     assert out["lowConfidence"] == []
 
 
+def test_a_high_grade_on_evidence_nobody_can_check_is_listed() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3, ("z", "c1"): 3, ("w", "c1"): 3})
+    cells = {c["alternativeId"]: c["assertions"][0] for c in document["cells"]}
+    for cell in document["cells"]:
+        _with_own_confidence(cell, "high")
+    cells["w"]["confidence"] = "medium"
+    cells["w"].pop("evidence", None)  # uncited but only medium: not listed
+    cells["x"].pop("evidence", None)
+    cells["y"]["evidence"] = [{"id": "e", "target": "t", "sourceType": "agent-inference", "derivedFrom": ["e1"]}]
+    cells["z"]["evidence"] = PRIMARY  # high and checkable: not listed
+    out = _report(document)
+    assert [(r["alternativeId"], r["reason"].split(", but ")[1]) for r in out["confidenceAboveEvidence"]] == [
+        ("x", "a value with no evidence"), ("y", "every ref is the agent's own inference")]
+
+
+def test_a_grade_is_set_against_its_own_assertions_evidence_not_a_colleagues() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    x, y = document["cells"]
+    cited = {**x["assertions"][0], "confidence": "high", "evidence": PRIMARY}
+    bare = {**cited, "id": "b", "authorId": "bot2", "evidence": []}
+    bare.pop("confidence")
+    x["assertions"] = [cited, bare]  # the high grade is cited; the uncited one claims nothing
+    high_bare = {**y["assertions"][0], "confidence": "high", "evidence": []}
+    middling = {**high_bare, "id": "m", "authorId": "bot2", "confidence": "medium", "evidence": PRIMARY}
+    y["assertions"] = [high_bare, middling]  # reduces to medium, and one grade is still unsupported
+    out = _report(document)
+    assert [r["alternativeId"] for r in out["confidenceAboveEvidence"]] == ["y"]
+    y["assertions"][1]["confidence"] = "low"  # split grades reduce to nothing, but they were recorded
+    x["assertions"] = []
+    out = _report(document)
+    assert [r["alternativeId"] for r in out["confidenceAboveEvidence"]] == ["y"]
+    assert "no confidence recorded" not in out["summary"]
+
+
 def test_the_confidence_measure_wins_over_the_assertions_own_grade() -> None:
     document = _document({("x", "c1"): 3, ("y", "c1"): 3})
     document["criteria"][0]["measurements"] = {"confidence": {"level": "ordinal", "levels": ["low", "medium", "high"]}}
@@ -297,3 +331,12 @@ def test_a_criterion_with_neither_levels_nor_thresholds_is_named() -> None:
     out = _report(document, budget=5)
     assert all(r["criterionId"] != "c1" or not r["reason"].startswith("pivotal") for r in out["rescoringPlan"]["rescore"])
     assert "c1 declare no levels and no threshold" in out["summary"]
+
+
+def test_grades_only_on_an_older_definition_are_not_a_source_read() -> None:
+    document = _document({("x", "c1"): 3, ("y", "c1"): 3})
+    cell = _with_own_confidence(document["cells"][0], "low")
+    cell["assertions"][0]["criteriaVersion"] = "1"
+    document["criteria"][0]["definedInVersion"] = "2"
+    out = _report(document)
+    assert out["lowConfidence"] == [] and "no confidence recorded" in out["summary"]
