@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property, lru_cache
@@ -234,17 +235,32 @@ class SchemaSource:
                 return f"at {root}.schemaVersion: {_not_whole(value['schemaVersion'])}"  # not "4 was expected"
             return explain(e, root=root)
 
-        return [
-            (
-                line(e),
-                json.dumps(
-                    [[p for p in e.absolute_path if not isinstance(p, int)], e.validator,
-                     e.message, e.instance],
-                    sort_keys=True, default=repr,
-                ),
-            )
-            for e in errors
-        ]
+        def identified(e: Any) -> list[tuple[str, str]]:
+            path = [p for p in e.absolute_path if not isinstance(p, int)]
+
+            def entry(text: str, message: str, instance: Any) -> tuple[str, str]:
+                return text, json.dumps([path, e.validator, message, instance], sort_keys=True, default=repr)
+
+            # At the top of the document the instance is the whole of it, which differs from the stored
+            # one whenever anything else changed, so a stored unknown or missing key would read as new on
+            # every write and lock the analysis (#365). There each problem is one key. Deeper, the object
+            # is the thing that is wrong: a new object carrying the same extra key is a new problem (#155).
+            if not pointer and not e.absolute_path and isinstance(e.instance, dict):
+                if e.validator == "additionalProperties":
+                    allowed = ", ".join(sorted(e.schema.get("properties", {})))
+                    return [
+                        entry(
+                            f"at {root}: Additional properties are not allowed ({key!r} was unexpected)"
+                            + (f". Allowed here: {allowed}" if allowed else ""),
+                            "unknown key", {key: e.instance[key]},
+                        )
+                        for key in _unknown_keys_of(e)
+                    ]
+                if e.validator == "required":  # the message names the missing key
+                    return [entry(line(e), e.message, None)]
+            return [entry(line(e), e.message, e.instance)]
+
+        return [pair for e in errors for pair in identified(e)]
 
     def unknown_keys(self, value: Any, *, pointer: str = "") -> list[tuple[tuple[Any, ...], str]]:
         """Each key a closed object in ``value`` does not allow, as ``(path, key)``.
@@ -262,9 +278,7 @@ class SchemaSource:
             (tuple(e.path), key)
             for e in validator.iter_errors(value)
             if e.validator == "additionalProperties" and isinstance(e.instance, dict)
-            for key in e.instance
-            if key not in e.schema.get("properties", {})
-            and not any(re.search(p, key) for p in e.schema.get("patternProperties", {}))
+            for key in _unknown_keys_of(e)
         }
         return sorted(found, key=repr)
 
@@ -289,6 +303,10 @@ class SchemaSource:
         declared = declared_version(document)
         if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
+        try:
+            errors = _errors_sorted(self._validator, document)
+        except ValueError:  # an int too long to print, in a field the validator words with it (#365)
+            errors = _errors_sorted(self._validator, _printable(document))
         # A value that is no whole number gets its own problem, first, in place of "4 was expected".
         no_number = isinstance(document, dict) and "schemaVersion" in document and declared is None
         problems = [
@@ -296,11 +314,7 @@ class SchemaSource:
                 path=".".join(str(p) for p in err.absolute_path),
                 message=err.message,
             )
-            # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
-            for err in sorted(
-                self._validator.iter_errors(document),
-                key=lambda e: ([str(p) for p in e.absolute_path], e.message),
-            )
+            for err in errors
             if not (no_number and list(err.absolute_path) == ["schemaVersion"])
         ]
         if no_number:
@@ -342,6 +356,49 @@ class ValidationResult:
         if caveat:
             lines.append(f"note: {caveat}")
         return "\n".join(lines)
+
+
+def _errors_sorted(validator: Any, document: Any) -> list[Any]:
+    # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
+    return sorted(
+        validator.iter_errors(document),
+        key=lambda e: ([str(p) for p in e.absolute_path], e.message),
+    )
+
+
+def _unknown_keys_of(error: Any) -> list[str]:
+    """The keys of an ``additionalProperties`` error's object that its schema does not allow."""
+    schema = error.schema
+    return [
+        key for key in error.instance
+        if key not in schema.get("properties", {})
+        and not any(re.search(p, key) for p in schema.get("patternProperties", {}))
+    ]
+
+
+class _HugeInt(int):
+    """An int too long to print, that prints as a description instead of raising.
+
+    ``jsonschema`` puts the offending instance into its message, and Python refuses to print an int
+    past ``sys.get_int_max_str_digits()``. Standing in for it, this behaves as the int it is in every
+    check and reads as what it is in a message (#365).
+    """
+
+    def __repr__(self) -> str:
+        digits = (self.bit_length() - 1) * 30103 // 100000 + 1  # a lower bound, then settled by one comparison
+        return f"<a whole number of {digits + (abs(self) >= 10**digits)} digits>"
+
+
+def _printable(value: Any) -> Any:
+    """``value`` with each int too long to print standing as a :class:`_HugeInt`."""
+    limit = sys.get_int_max_str_digits()
+    if isinstance(value, int) and not isinstance(value, bool):
+        return _HugeInt(value) if limit and abs(value) >= 10**limit else value
+    if isinstance(value, dict):
+        return {k: _printable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_printable(v) for v in value) if isinstance(value, tuple) else [_printable(v) for v in value]
+    return value
 
 
 def explain(error: Any, *, root: str = "$") -> str:
