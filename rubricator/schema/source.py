@@ -355,6 +355,12 @@ class ValidationResult:
         return "\n".join(lines)
 
 
+@lru_cache(maxsize=None)
+def _too_long(limit: int) -> int:
+    """The smallest magnitude that has more digits than ``limit`` allows (computed once per limit)."""
+    return 10**limit
+
+
 def errors_of(validator: Any, value: Any) -> list[Any]:
     """Every error ``validator`` finds in ``value``, even when ``value`` holds an int too long to print.
 
@@ -364,7 +370,9 @@ def errors_of(validator: Any, value: Any) -> list[Any]:
     """
     try:
         return list(validator.iter_errors(value))
-    except ValueError:
+    except ValueError as error:
+        if "integer string conversion" not in str(error):  # Python's digit limit, not another problem
+            raise
         return list(validator.iter_errors(_printable(value)))
 
 
@@ -376,7 +384,7 @@ def _plain(value: Any) -> Any:
     """``value`` with each int too long to print as its description, so ``json.dumps`` can write it."""
     if isinstance(value, int) and not isinstance(value, bool):
         limit = sys.get_int_max_str_digits()
-        return repr(_HugeInt(value)) if limit and abs(value) >= 10**limit else value
+        return repr(_HugeInt(value)) if limit and abs(value) >= _too_long(limit) else value
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -411,7 +419,7 @@ def _printable(value: Any) -> Any:
     """``value`` with each int too long to print standing as a :class:`_HugeInt`."""
     limit = sys.get_int_max_str_digits()
     if isinstance(value, int) and not isinstance(value, bool):
-        return _HugeInt(value) if limit and abs(value) >= 10**limit else value
+        return _HugeInt(value) if limit and abs(value) >= _too_long(limit) else value
     if isinstance(value, dict):
         return {k: _printable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
