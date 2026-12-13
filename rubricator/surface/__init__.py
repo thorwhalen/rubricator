@@ -327,9 +327,9 @@ def _path(error: Any) -> str:
 
 def _refuse_invalid(name: str, validator: Any, arguments: Mapping[str, Any]) -> None:
     """Raise the first problem with its path and what is allowed there."""
-    from rubricator.schema.source import explain
+    from rubricator.schema.source import errors_of, explain
 
-    error = next(iter(sorted(validator.iter_errors(arguments), key=lambda e: list(e.path))), None)
+    error = next(iter(sorted(errors_of(validator, arguments), key=lambda e: list(e.path))), None)
     if error is None:
         return
     raise ValueError(f"refused: {name}: {explain(error)}")

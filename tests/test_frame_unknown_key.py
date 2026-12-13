@@ -90,3 +90,16 @@ def test_a_frame_stored_without_a_required_key_still_takes_writes_but_not_a_seco
     del frame["id"]
     with pytest.raises(ValueError, match="'id' is a required property"):
         _put_frame(runtime.store, "a1", frame)
+
+
+def test_a_huge_int_is_refused_with_a_message_by_every_entry_point(runtime) -> None:
+    """#371: not a raw ValueError from the validator, whichever way the document is checked."""
+    huge = 10**5000
+    source = SchemaSource.vendored()
+    lines = source.refusals({"schemaVersion": 4, "zzz": huge})
+    assert any("zzz" in line for line in lines)
+    assert source.identified_refusals({"schemaVersion": 4, "zzz": huge})
+    assert source.unknown_keys({"schemaVersion": 4, "zzz": huge}) == [((), "zzz")]
+    with pytest.raises(ValueError, match="refused") as refused:
+        bind(runtime)["alternatives_set"](analysis_id="a1", alternatives=[{"id": "k", "label": huge}])
+    assert "4300" not in str(refused.value) and "digits>" in str(refused.value)

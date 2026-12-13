@@ -225,7 +225,7 @@ class SchemaSource:
         import json
 
         validator = self._fragment_validator(pointer)
-        errors = sorted(validator.iter_errors(value), key=lambda e: [str(p) for p in e.path])
+        errors = sorted(errors_of(validator, value), key=lambda e: [str(p) for p in e.path])
         no_number = not pointer and declared_version(value) is None
         if no_number:  # one line for it, not one per rule it breaks
             errors = [e for e in errors if list(e.absolute_path) != ["schemaVersion"] or e.validator == "const"]
@@ -239,7 +239,7 @@ class SchemaSource:
             path = [p for p in e.absolute_path if not isinstance(p, int)]
 
             def entry(text: str, message: str, instance: Any) -> tuple[str, str]:
-                return text, json.dumps([path, e.validator, message, instance], sort_keys=True, default=repr)
+                return text, json.dumps(_plain([path, e.validator, message, instance]), sort_keys=True, default=repr)
 
             # At the top of the document the instance is the whole of it, which differs from the stored
             # one whenever anything else changed, so a stored unknown or missing key would read as new on
@@ -276,7 +276,7 @@ class SchemaSource:
         validator = self._fragment_validator(pointer)
         found = {
             (tuple(e.path), key)
-            for e in validator.iter_errors(value)
+            for e in errors_of(validator, value)
             if e.validator == "additionalProperties" and isinstance(e.instance, dict)
             for key in _unknown_keys_of(e)
         }
@@ -303,10 +303,7 @@ class SchemaSource:
         declared = declared_version(document)
         if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
-        try:
-            errors = _errors_sorted(self._validator, document)
-        except ValueError:  # an int too long to print, in a field the validator words with it (#365)
-            errors = _errors_sorted(self._validator, _printable(document))
+        errors = _errors_sorted(self._validator, document)
         # A value that is no whole number gets its own problem, first, in place of "4 was expected".
         no_number = isinstance(document, dict) and "schemaVersion" in document and declared is None
         problems = [
@@ -358,12 +355,33 @@ class ValidationResult:
         return "\n".join(lines)
 
 
+def errors_of(validator: Any, value: Any) -> list[Any]:
+    """Every error ``validator`` finds in ``value``, even when ``value`` holds an int too long to print.
+
+    ``jsonschema`` puts the offending instance into its message and Python refuses to print an int past
+    ``sys.get_int_max_str_digits()``, so one such number raises ``ValueError`` out of the validator.
+    The retry shows each as :class:`_HugeInt`, which behaves as the int it is and prints as a description (#365, #371).
+    """
+    try:
+        return list(validator.iter_errors(value))
+    except ValueError:
+        return list(validator.iter_errors(_printable(value)))
+
+
 def _errors_sorted(validator: Any, document: Any) -> list[Any]:
-    # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
-    return sorted(
-        validator.iter_errors(document),
-        key=lambda e: ([str(p) for p in e.absolute_path], e.message),
-    )
+    return sorted(errors_of(validator, document), key=lambda e: ([str(p) for p in e.absolute_path], e.message))
+
+
+def _plain(value: Any) -> Any:
+    """``value`` with each int too long to print as its description, so ``json.dumps`` can write it."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        limit = sys.get_int_max_str_digits()
+        return repr(_HugeInt(value)) if limit and abs(value) >= 10**limit else value
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
 
 
 def _unknown_keys_of(error: Any) -> list[str]:
