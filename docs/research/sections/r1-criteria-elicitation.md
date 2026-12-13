@@ -195,19 +195,20 @@ proxy is the case where a reader can most easily mistake the measure for the obj
 HBR even-swaps article [8], which predates the acronym and presents even swaps and the consequence
 table only. The **consequence table** lists alternatives against objectives, with each consequence stated
 in terms that are comparable across alternatives; its function is to keep all the information in view
-at once, so that nothing is overlooked and trade-offs are made deliberately rather than haphazardly
-[8]. (Our paraphrase: the HBR full text is paywalled, so no wording from it is quoted or relied on;
-the table-of-consequences description is also given in the open secondary literature on even swaps.)
+at once. **UNCHECKED:** the purpose of the table as the 1998 article gives it [8] is paywalled and was
+not read; the open even-swaps literature [26] shows such a table of alternatives against attributes
+(its Table 2) without calling it a consequence table or saying why it is used. Read [8] before relying on
+more than the layout.
 In comparanda's vocabulary the consequence table
 *is* the matrix — comparanda's own terminology research already records "consequence table" as the
 decision-analysis name for it.
 
-**EVIDENCE — the even swaps algorithm**, stated in our words after the formal treatment in [7] (paywalled;
-no wording from [7] is quoted, and the description below is the standard one given in open secondary
-literature): in an even swap the decision maker changes the consequence of an alternative on one
-attribute and compensates with a preferentially equal change on another attribute, which yields a
-new virtual alternative with revised consequences. The aim of the process is to make swaps that
-either render attributes irrelevant or make alternatives dominated. An attribute is **irrelevant**
+**EVIDENCE — the even swaps algorithm**, as the open literature states it [26] (Belahcene et al. §2.2): in an
+even swap the decision maker changes the consequence of an alternative on one attribute and
+compensates with an equally preferred change on another, which creates a fictitious alternative
+indifferent to the first. The aim of the process is to make swaps that make alternatives dominated or
+attributes irrelevant. The formal treatment is [7] (paywalled, not read).
+An attribute is **irrelevant**
 when all alternatives have equal consequences on it; alternative x **dominates** y when x is at least
 as good on every attribute and strictly better on at least one. Irrelevant attributes and dominated
 alternatives can be eliminated, and the process continues until one alternative remains. **Practical
@@ -766,8 +767,9 @@ because splitting bias is invisible otherwise.
   text was not retrievable in this pass. The three overlap examples quoted in §4a come from those
   snippets and are attributed to [11]; the report's complete good-practice checklist should be read
   directly before the prompt is finalised.
-- **Four paywalled sources are restated, not quoted (#42)**: [7] (even-swaps definitions, §2), [8]
-  (consequence table, §2), [19] (rubric reliability, §6, direction only) and the Keeney & Gregory
+- **Paywalled sources are not relied on for wording (#42, #357)**: [7] and [8] were not read: the
+  even-swaps description in §2 now rests on the open [26], and the consequence-table purpose in §2 is marked
+  UNCHECKED. Also restated, not quoted: [19] (rubric reliability, §6, direction only) and the Keeney & Gregory
   body on the natural → constructed → proxy ordering (§1d; the *abstract* of [3] is verified). No
   wording from them is quoted, so nothing here rests on text we could not check. Their bibliographic
   metadata is confirmed via Crossref. Everything quoted from [5], [6], [10], [13], [14], [15], [16], [17], [20], [21], [22],
@@ -783,8 +785,8 @@ because splitting bias is invisible otherwise.
 4. [Decisions with Multiple Objectives: Preferences and Value Tradeoffs — Keeney & Raiffa (1976; Cambridge University Press edition 1993)](https://doi.org/10.1017/CBO9781139174084)
 5. [Multi-criteria analysis: a manual — Dodgson, Spackman, Pearman & Phillips (2009), Department for Communities and Local Government](https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/7612/1132618.pdf) — all §5.4.x, §6.2.12, §7.3.4.7 and glossary quotations are verbatim from this PDF.
 6. [An Introductory Guide to Multi-Criteria Decision Analysis (MCDA) — UK Government Analysis Function](https://analysisfunction.civilservice.gov.uk/policy-store/an-introductory-guide-to-mcda/)
-7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance described in §2. Metadata confirmed via Crossref; the article is paywalled and the even-swaps description in §2 is **our paraphrase**, with no wording quoted from it.
-8. [Even Swaps: A Rational Method for Making Trade-offs — Hammond, Keeney & Raiffa (1998), Harvard Business Review, March–April 1998](https://hbr.org/1998/03/even-swaps-a-rational-method-for-making-trade-offs) — the consequence table. Paywalled; the consequence-table description in §2 is **our paraphrase**, with no wording quoted from it. This article is **not** the source of PrOACT — see [25].
+7. [Smart-Swaps — A decision support system for multicriteria decision analysis with the even swaps method — Mustajoki & Hämäläinen (2007), Decision Support Systems 44(1):313–325](https://doi.org/10.1016/j.dss.2007.04.004) — the formal statement of even swaps, dominance, practical dominance and irrelevance described in §2. Metadata confirmed via Crossref; the article is paywalled and was not read; the even-swaps description in §2 follows the open [26] instead.
+8. [Even Swaps: A Rational Method for Making Trade-offs — Hammond, Keeney & Raiffa (1998), Harvard Business Review, March–April 1998](https://hbr.org/1998/03/even-swaps-a-rational-method-for-making-trade-offs) — the consequence table. Paywalled and not read: what §2 says of the consequence table's purpose is marked UNCHECKED. This article is **not** the source of PrOACT — see [25].
 9. [The magical number seven, plus or minus two: Some limits on our capacity for processing information — Miller (1956), Psychological Review 63(2):81–97](https://doi.org/10.1037/h0043158)
 10. [Multi-Criteria Decision Analysis (MCDA/MCDM) — 1000minds](https://www.1000minds.com/decision-making/what-is-mcdm-mcda)
 11. [Multiple Criteria Decision Analysis for Health Care Decision Making—Emerging Good Practices: Report 2 of the ISPOR MCDA Emerging Good Practices Task Force — Marsh, IJzerman, Thokala, Baltussen et al. (2016), Value in Health 19(2):125–137](https://doi.org/10.1016/j.jval.2015.12.016) — quotations in §4a were obtained via search snippets; the full text was not retrievable in this pass.
@@ -802,3 +804,4 @@ because splitting bias is invisible otherwise.
 23. [Quantifying and Mitigating the Splitting Bias and Other Value Tree-Induced Weighting Biases — Jacobi & Hobbs (2007), Decision Analysis 4(4):194–210](https://doi.org/10.1287/deca.1070.0100)
 24. [Equalizing bias in eliciting attribute weights in multiattribute decision-making: experimental research — Rezaei, Arab & Mehregan (2022), Journal of Behavioral Decision Making 35(2)](https://doi.org/10.1002/bdm.2262) — studies *equalizing* bias, not splitting bias; see the caveat in §5.
 25. [Smart Choices: A Practical Guide to Making Better Decisions — Hammond, Keeney & Raiffa (1999), Harvard Business School Press; ISBN 9780875848570](https://openlibrary.org/isbn/9780875848570) — the source of the **PrOACT** frame. Not consulted directly in this pass; cited for correct attribution of the acronym, which does **not** originate in [8].
+26. [Explaining robust additive utility models by sequences of preference swaps — Belahcene, Labreuche, Maudet, Mousseau & Ouerdane (2015), arXiv:1502.04593](https://arxiv.org/abs/1502.04593) — open access preprint; §2.2 describes even swaps (read in full text, 2026-12-13), and its Table 2 lists alternatives against attributes.
