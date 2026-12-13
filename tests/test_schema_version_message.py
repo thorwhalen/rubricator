@@ -48,6 +48,12 @@ def test_a_huge_int_outside_the_version_is_a_problem_not_a_crash() -> None:
 
 
 def test_a_huge_int_where_the_schema_allows_a_number_is_not_a_problem_of_its_own() -> None:
-    result = SchemaSource.vendored().validate({"schemaVersion": 4, "id": 10**5000, "x": [10**5000]})
-    assert not any("digits> is not of type 'number'" in p.message for p in result.problems)
-    assert not any(p.path == "x" and "number" in p.message for p in result.problems)
+    from rubricator.schema.source import _printable
+
+    assert repr(_printable(10**5000 - 1)) == "<a whole number of 5000 digits>"
+    assert repr(_printable(10**5000)) == "<a whole number of 5001 digits>"
+    assert isinstance(_printable({"a": (1, 10**5000)})["a"], tuple)
+    # Beside a field that raises, a huge int where a number is allowed is no problem of its own.
+    schema = {"type": "object", "properties": {"n": {"type": "number"}, "s": {"type": "string"}}}
+    result = SchemaSource(schema=schema, origin="published", located_at="t").validate({"n": 10**5000, "s": 10**5000})
+    assert [p.path for p in result.problems] == ["s"]

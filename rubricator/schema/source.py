@@ -385,7 +385,8 @@ class _HugeInt(int):
     """
 
     def __repr__(self) -> str:
-        return f"<a whole number of {self.bit_length() * 30103 // 100000 + 1} digits>"
+        digits = (self.bit_length() - 1) * 30103 // 100000 + 1  # a lower bound, then settled by one comparison
+        return f"<a whole number of {digits + (abs(self) >= 10**digits)} digits>"
 
 
 def _printable(value: Any) -> Any:
@@ -396,7 +397,7 @@ def _printable(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: _printable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_printable(v) for v in value]
+        return type(value)(_printable(v) for v in value) if isinstance(value, tuple) else [_printable(v) for v in value]
     return value
 
 
