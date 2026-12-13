@@ -38,3 +38,9 @@ def test_the_refusals_the_tools_report_say_it_too(version) -> None:
     lines = SchemaSource.vendored().refusals({"schemaVersion": version})
     found = [line for line in lines if "schemaVersion" in line.split(":")[0]]
     assert found == [f"at $.schemaVersion: schemaVersion must be a whole number, not {version!r}"]
+
+
+def test_a_huge_int_outside_the_version_is_a_problem_not_a_crash() -> None:
+    result = SchemaSource.vendored().validate({"schemaVersion": 4, "id": 10**5000})
+    assert not result.ok
+    assert any(p.path == "id" and "more digits" in p.message for p in result.problems)

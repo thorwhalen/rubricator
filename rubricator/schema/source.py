@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from decimal import Decimal
 from functools import cached_property, lru_cache
@@ -234,12 +235,25 @@ class SchemaSource:
                 return f"at {root}.schemaVersion: {_not_whole(value['schemaVersion'])}"  # not "4 was expected"
             return explain(e, root=root)
 
+        def instance(e: Any) -> Any:
+            # At the top the instance is the whole document, which differs from the stored one whenever
+            # anything else changed, so a stored unknown or missing key would read as new on every write
+            # (#365). There the problem is the keys. Deeper, the object is the thing that is wrong: a new
+            # object carrying the same extra key is a new problem (#155).
+            if e.absolute_path or not isinstance(e.instance, dict):
+                return e.instance
+            if e.validator == "additionalProperties":
+                return sorted(_unknown_keys_of(e))
+            if e.validator == "required":  # the message names the missing key
+                return None
+            return e.instance
+
         return [
             (
                 line(e),
                 json.dumps(
                     [[p for p in e.absolute_path if not isinstance(p, int)], e.validator,
-                     e.message, e.instance],
+                     e.message, instance(e)],
                     sort_keys=True, default=repr,
                 ),
             )
@@ -262,9 +276,7 @@ class SchemaSource:
             (tuple(e.path), key)
             for e in validator.iter_errors(value)
             if e.validator == "additionalProperties" and isinstance(e.instance, dict)
-            for key in e.instance
-            if key not in e.schema.get("properties", {})
-            and not any(re.search(p, key) for p in e.schema.get("patternProperties", {}))
+            for key in _unknown_keys_of(e)
         }
         return sorted(found, key=repr)
 
@@ -289,6 +301,11 @@ class SchemaSource:
         declared = declared_version(document)
         if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
+        try:
+            errors, huge = _errors_sorted(self._validator, document), []
+        except ValueError:  # an int too long to print, in a field the validator words with it (#365)
+            document, huge = _without_huge_ints(document)
+            errors = _errors_sorted(self._validator, document)
         # A value that is no whole number gets its own problem, first, in place of "4 was expected".
         no_number = isinstance(document, dict) and "schemaVersion" in document and declared is None
         problems = [
@@ -296,13 +313,14 @@ class SchemaSource:
                 path=".".join(str(p) for p in err.absolute_path),
                 message=err.message,
             )
-            # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
-            for err in sorted(
-                self._validator.iter_errors(document),
-                key=lambda e: ([str(p) for p in e.absolute_path], e.message),
-            )
+            for err in errors
             if not (no_number and list(err.absolute_path) == ["schemaVersion"])
         ]
+        for where in huge:
+            problems.append(SchemaProblem(
+                path=".".join(str(p) for p in where),
+                message="a whole number with more digits than this build can print is not a value this schema allows",
+            ))
         if no_number:
             message = _not_whole(document["schemaVersion"])
             problems.insert(0, SchemaProblem(path="schemaVersion", message=message))
@@ -342,6 +360,46 @@ class ValidationResult:
         if caveat:
             lines.append(f"note: {caveat}")
         return "\n".join(lines)
+
+
+def _errors_sorted(validator: Any, document: Any) -> list[Any]:
+    # Not ``key=str``: that prints the whole instance, and an int of 4300+ digits cannot be printed.
+    return sorted(
+        validator.iter_errors(document),
+        key=lambda e: ([str(p) for p in e.absolute_path], e.message),
+    )
+
+
+def _unknown_keys_of(error: Any) -> list[str]:
+    """The keys of an ``additionalProperties`` error's object that its schema does not allow."""
+    schema = error.schema
+    return [
+        key for key in error.instance
+        if key not in schema.get("properties", {})
+        and not any(re.search(p, key) for p in schema.get("patternProperties", {}))
+    ]
+
+
+def _without_huge_ints(value: Any, path: tuple[Any, ...] = ()) -> tuple[Any, list[tuple[Any, ...]]]:
+    """``value`` with each int too long to print replaced by ``0``, and where those were.
+
+    ``jsonschema`` prints the offending instance into its message, and Python refuses to print an int
+    past ``sys.get_int_max_str_digits()``, so one such number in a field it dislikes raises ``ValueError``
+    out of the validator instead of being reported (#365). The top-level ``schemaVersion`` is left alone:
+    its problems are worded without printing it.
+    """
+    limit = sys.get_int_max_str_digits()
+    if isinstance(value, int) and not isinstance(value, bool):
+        if limit and abs(value) >= 10**limit and path != ("schemaVersion",):
+            return 0, [path]
+        return value, []
+    if isinstance(value, dict):
+        parts = [(k, *_without_huge_ints(v, (*path, k))) for k, v in value.items()]
+        return {k: v for k, v, _ in parts}, [w for _, _, found in parts for w in found]
+    if isinstance(value, (list, tuple)):
+        parts = [_without_huge_ints(v, (*path, i)) for i, v in enumerate(value)]
+        return [v for v, _ in parts], [w for _, found in parts for w in found]
+    return value, []
 
 
 def explain(error: Any, *, root: str = "$") -> str:
