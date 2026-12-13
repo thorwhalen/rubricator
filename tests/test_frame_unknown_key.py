@@ -49,8 +49,8 @@ def test_a_write_cannot_add_a_second_unknown_key(runtime) -> None:
 
 def test_identity_of_an_unknown_key_ignores_the_rest_of_the_document() -> None:
     src = SchemaSource.vendored()
-    one = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "question": "a"})
-    two = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "question": "b"})
+    one = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "id": "a"})
+    two = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "id": "b"})
     assert sorted(i for _, i in one) == sorted(i for _, i in two) != []
 
 
