@@ -2410,13 +2410,13 @@ def _refuse_malformed_author(author: Any) -> None:
     with a bare ``KeyError`` instead. Unknown keys are left to the contract
     check, which names the keys that are allowed.
     """
-    from rubricator.schema.source import explain
+    from rubricator.schema.source import errors_of, explain
     from rubricator.surface.frozen import AUTHOR
     from rubricator.surface import _validator
 
     problems = [
         explain(e, root="$.author")
-        for e in sorted(_validator(AUTHOR).iter_errors(author), key=lambda e: list(e.path))
+        for e in sorted(errors_of(_validator(AUTHOR), author), key=lambda e: list(e.path))
         if e.validator != "additionalProperties"
     ]
     if problems:
@@ -2444,7 +2444,7 @@ def _refuse_malformed_cells(cells: Any) -> None:
     evidence container and its entries being objects is checked here, because
     the verb's locator and honesty checks walk them as such.
     """
-    from rubricator.schema.source import explain
+    from rubricator.schema.source import errors_of, explain
     from rubricator.surface.frozen import CELL, arr
     from rubricator.surface import _validator
 
@@ -2454,8 +2454,8 @@ def _refuse_malformed_cells(cells: Any) -> None:
             **CELL["properties"], "evidence": arr({"type": "object"}),
         },
     }
-    errors = _validator(arr(shape)).iter_errors(
-        [_as_checked(c) for c in cells] if isinstance(cells, (list, tuple)) else cells
+    errors = errors_of(
+        _validator(arr(shape)), [_as_checked(c) for c in cells] if isinstance(cells, (list, tuple)) else cells
     )
     problems = [
         explain(e, root="$.cells") for e in sorted(errors, key=lambda e: list(e.path))
