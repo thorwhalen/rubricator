@@ -298,8 +298,14 @@ _COMPANION = Path(__file__).resolve().parents[2] / "comparanda" / "src" / "core"
 
 #: Honesty rule ids the companion's validateAnalysis reports that are not rules
 #: here yet, each with why. A new companion rule fails the test below until it is
-#: mirrored or listed. All five that were listed here are mirrored now (#184).
-NOT_MIRRORED: dict[str, str] = {}
+#: mirrored or listed. The five first listed here are mirrored now (#184).
+NOT_MIRRORED: dict[str, str] = {
+    "annotation-attributed": (
+        "comparanda ADR-0012: a comment, resolution or suggestion names a known author. rubricator "
+        "only opens `threads` and `suggestions` empty (analysis_open) and has no verb that writes "
+        "one, so nothing here can break it; mirror it with the first verb that does (#366)."
+    ),
+}
 
 
 #: Every rule id a DISHONEST row shows refused at write -- through ``bind`` and
