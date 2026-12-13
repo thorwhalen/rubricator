@@ -52,3 +52,41 @@ def test_identity_of_an_unknown_key_ignores_the_rest_of_the_document() -> None:
     one = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "question": "a"})
     two = src.identified_refusals({"schemaVersion": 4, "zzz": 1, "question": "b"})
     assert sorted(i for _, i in one) == sorted(i for _, i in two) != []
+
+
+def _frame(rt) -> dict:
+    return json.loads(rt.store.blobs[rt.store.frame_key("a1")])
+
+
+def test_a_write_may_repair_one_of_two_stored_unknown_keys(runtime) -> None:
+    from rubricator.tools.analysis import _put_frame
+
+    _edit(runtime, zzz=1, yyy=2)
+    frame = _frame(runtime)
+    del frame["yyy"]
+    _put_frame(runtime.store, "a1", frame)
+    assert "yyy" not in _frame(runtime) and _frame(runtime)["zzz"] == 1
+
+
+def test_changing_the_value_of_a_stored_unknown_key_is_a_new_problem(runtime) -> None:
+    from rubricator.tools.analysis import _put_frame
+
+    _edit(runtime, zzz=1)
+    frame = _frame(runtime)
+    frame["zzz"] = {"deep": True}
+    with pytest.raises(ValueError, match="zzz"):
+        _put_frame(runtime.store, "a1", frame)
+
+
+def test_a_frame_stored_without_a_required_key_still_takes_writes_but_not_a_second_loss(runtime) -> None:
+    from rubricator.tools.analysis import _put_frame
+
+    key = runtime.store.frame_key("a1")
+    frame = _frame(runtime)
+    frame.pop("subject", None)
+    runtime.store.blobs[key] = json.dumps(frame).encode()
+    bind(runtime)["alternatives_set"](analysis_id="a1", alternatives=[{"id": "k1", "label": "K"}])
+    frame = _frame(runtime)
+    del frame["id"]
+    with pytest.raises(ValueError, match="'id' is a required property"):
+        _put_frame(runtime.store, "a1", frame)

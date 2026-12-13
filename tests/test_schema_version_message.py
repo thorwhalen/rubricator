@@ -43,4 +43,11 @@ def test_the_refusals_the_tools_report_say_it_too(version) -> None:
 def test_a_huge_int_outside_the_version_is_a_problem_not_a_crash() -> None:
     result = SchemaSource.vendored().validate({"schemaVersion": 4, "id": 10**5000})
     assert not result.ok
-    assert any(p.path == "id" and "more digits" in p.message for p in result.problems)
+    at_id = [p.message for p in result.problems if p.path == "id"]
+    assert at_id == ["<a whole number of 5001 digits> is not of type 'string'"]
+
+
+def test_a_huge_int_where_the_schema_allows_a_number_is_not_a_problem_of_its_own() -> None:
+    result = SchemaSource.vendored().validate({"schemaVersion": 4, "id": 10**5000, "x": [10**5000]})
+    assert not any("digits> is not of type 'number'" in p.message for p in result.problems)
+    assert not any(p.path == "x" and "number" in p.message for p in result.problems)

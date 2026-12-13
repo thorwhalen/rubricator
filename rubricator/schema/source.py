@@ -235,30 +235,32 @@ class SchemaSource:
                 return f"at {root}.schemaVersion: {_not_whole(value['schemaVersion'])}"  # not "4 was expected"
             return explain(e, root=root)
 
-        def instance(e: Any) -> Any:
-            # At the top the instance is the whole document, which differs from the stored one whenever
-            # anything else changed, so a stored unknown or missing key would read as new on every write
-            # (#365). There the problem is the keys. Deeper, the object is the thing that is wrong: a new
-            # object carrying the same extra key is a new problem (#155).
-            if e.absolute_path or not isinstance(e.instance, dict):
-                return e.instance
-            if e.validator == "additionalProperties":
-                return sorted(_unknown_keys_of(e))
-            if e.validator == "required":  # the message names the missing key
-                return None
-            return e.instance
+        def identified(e: Any) -> list[tuple[str, str]]:
+            path = [p for p in e.absolute_path if not isinstance(p, int)]
 
-        return [
-            (
-                line(e),
-                json.dumps(
-                    [[p for p in e.absolute_path if not isinstance(p, int)], e.validator,
-                     e.message, instance(e)],
-                    sort_keys=True, default=repr,
-                ),
-            )
-            for e in errors
-        ]
+            def entry(text: str, message: str, instance: Any) -> tuple[str, str]:
+                return text, json.dumps([path, e.validator, message, instance], sort_keys=True, default=repr)
+
+            # At the top of the document the instance is the whole of it, which differs from the stored
+            # one whenever anything else changed, so a stored unknown or missing key would read as new on
+            # every write and lock the analysis (#365). There each problem is one key. Deeper, the object
+            # is the thing that is wrong: a new object carrying the same extra key is a new problem (#155).
+            if not pointer and not e.absolute_path and isinstance(e.instance, dict):
+                if e.validator == "additionalProperties":
+                    allowed = ", ".join(sorted(e.schema.get("properties", {})))
+                    return [
+                        entry(
+                            f"at {root}: Additional properties are not allowed ({key!r} was unexpected)"
+                            + (f". Allowed here: {allowed}" if allowed else ""),
+                            "unknown key", {key: e.instance[key]},
+                        )
+                        for key in _unknown_keys_of(e)
+                    ]
+                if e.validator == "required":  # the message names the missing key
+                    return [entry(line(e), e.message, None)]
+            return [entry(line(e), e.message, e.instance)]
+
+        return [pair for e in errors for pair in identified(e)]
 
     def unknown_keys(self, value: Any, *, pointer: str = "") -> list[tuple[tuple[Any, ...], str]]:
         """Each key a closed object in ``value`` does not allow, as ``(path, key)``.
@@ -302,10 +304,9 @@ class SchemaSource:
         if self.by_version and declared in self.supported_versions:
             return vendored_schema(declared).validate(document)
         try:
-            errors, huge = _errors_sorted(self._validator, document), []
-        except ValueError:  # an int too long to print, in a field the validator words with it (#365)
-            document, huge = _without_huge_ints(document)
             errors = _errors_sorted(self._validator, document)
+        except ValueError:  # an int too long to print, in a field the validator words with it (#365)
+            errors = _errors_sorted(self._validator, _printable(document))
         # A value that is no whole number gets its own problem, first, in place of "4 was expected".
         no_number = isinstance(document, dict) and "schemaVersion" in document and declared is None
         problems = [
@@ -316,11 +317,6 @@ class SchemaSource:
             for err in errors
             if not (no_number and list(err.absolute_path) == ["schemaVersion"])
         ]
-        for where in huge:
-            problems.append(SchemaProblem(
-                path=".".join(str(p) for p in where),
-                message="a whole number with more digits than this build can print is not a value this schema allows",
-            ))
         if no_number:
             message = _not_whole(document["schemaVersion"])
             problems.insert(0, SchemaProblem(path="schemaVersion", message=message))
@@ -380,26 +376,28 @@ def _unknown_keys_of(error: Any) -> list[str]:
     ]
 
 
-def _without_huge_ints(value: Any, path: tuple[Any, ...] = ()) -> tuple[Any, list[tuple[Any, ...]]]:
-    """``value`` with each int too long to print replaced by ``0``, and where those were.
+class _HugeInt(int):
+    """An int too long to print, that prints as a description instead of raising.
 
-    ``jsonschema`` prints the offending instance into its message, and Python refuses to print an int
-    past ``sys.get_int_max_str_digits()``, so one such number in a field it dislikes raises ``ValueError``
-    out of the validator instead of being reported (#365). The top-level ``schemaVersion`` is left alone:
-    its problems are worded without printing it.
+    ``jsonschema`` puts the offending instance into its message, and Python refuses to print an int
+    past ``sys.get_int_max_str_digits()``. Standing in for it, this behaves as the int it is in every
+    check and reads as what it is in a message (#365).
     """
+
+    def __repr__(self) -> str:
+        return f"<a whole number of {self.bit_length() * 30103 // 100000 + 1} digits>"
+
+
+def _printable(value: Any) -> Any:
+    """``value`` with each int too long to print standing as a :class:`_HugeInt`."""
     limit = sys.get_int_max_str_digits()
     if isinstance(value, int) and not isinstance(value, bool):
-        if limit and abs(value) >= 10**limit and path != ("schemaVersion",):
-            return 0, [path]
-        return value, []
+        return _HugeInt(value) if limit and abs(value) >= 10**limit else value
     if isinstance(value, dict):
-        parts = [(k, *_without_huge_ints(v, (*path, k))) for k, v in value.items()]
-        return {k: v for k, v, _ in parts}, [w for _, _, found in parts for w in found]
+        return {k: _printable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        parts = [_without_huge_ints(v, (*path, i)) for i, v in enumerate(value)]
-        return [v for v, _ in parts], [w for _, found in parts for w in found]
-    return value, []
+        return [_printable(v) for v in value]
+    return value
 
 
 def explain(error: Any, *, root: str = "$") -> str:
