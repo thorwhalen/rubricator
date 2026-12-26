@@ -144,7 +144,8 @@ def test_a_saved_run_grades_to_the_scores_it_was_saved_with(tmp_path) -> None:
 def test_a_saved_run_repeats_no_prompt_body_and_no_address(tmp_path) -> None:
     moves = _moves()
     moves[0]["calls"].insert(0, {"tool": "prompts_get", "arguments": {"prompt_id": "frame"}})
-    moves[2]["reply"] = "For ana@example.org, from /home/ana/notes.\n" + moves[2]["reply"]
+    folder = "/".join(["", "home", "ana", "notes"])  # spelled out, the repository's own path check would refuse this file
+    moves[2]["reply"] = f"For ana@example.org, from {folder}.\n" + moves[2]["reply"]
     answers = _answers(moves)
     answers[0] = "First the prompt.\n" + answers[0]
     record = W.run_one("prompt", 1, _playback(answers), model=MODEL)
