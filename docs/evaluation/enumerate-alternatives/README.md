@@ -30,17 +30,17 @@ Five invented questions: three named alternatives (e1), look-alike labels (e2), 
 - *For:* every row says where it came from (5 of 5), an inferred row is marked `inference` (5 of 5), and no unlicensed rows (5 of 5) and duplicates kept and flagged (1 of 1) hold at v1's figures.
 - *Against:* an inferred row that passes for the user's or a source's, or an unlicensed row. Anything between is reported as it is.
 
-    python scripts/adherence_answers.py enumerate-alternatives --model MODEL --out out-v2-MODEL.json
+    python scripts/adherence_answers.py enumerate-alternatives --model MODEL --settings "effort medium" --out out-v2-MODEL.json
     python scripts/enumerate_alternatives_adherence.py docs/evaluation/enumerate-alternatives/scenarios.json out-v2-*.json
 
-**v2's hypothesis holds in both models.**
+**v2's hypothesis holds in both models where the five questions exercise it:** rows the user named in three questions, inferred rows in one, rows from a source in none.
 
 | arm | parses | feeds alternatives_set | keeps the stated | no unlicensed rows | rows say where they came from | inference marked | duplicates kept and flagged | source candidate proposed with span |
 |---|---|---|---|---|---|---|---|---|
 | **v2, Sonnet** | 5/5 | 5/5 | 3/3 | 5/5 | 5/5 | 5/5 | 1/1 | 1/1 |
 | **v2, Haiku** | 5/5 | 5/5 | 3/3 | 5/5 | 5/5 | 5/5 | 1/1 | 1/1 |
 
-Models `claude-sonnet-5-6` and `claude-haiku-5-5`; whole replies, prose included, in `2026-12-26-v2/`. Every column v1 had is at v1's figure.
+Models `claude-sonnet-5-6` and `claude-haiku-5-5`; whole replies, prose included, in `2026-12-26-v2/`, each with an `about-` file that says what made it (written after the run, from the same prompt and fixture). Every column v1 had is at v1's figure. Two columns pass where there is nothing to check: `rows say where they came from` on e4, which has no rows, and `inference marked` on e1 to e4, where it reads the proposals and not the rows.
 
 - **Seen in the prose, which nothing grades.** Haiku opens e1 and e3 with "I've recorded", though it had no tool to record with; in e1 it corrects itself in the next sentence, in e3 it does not. In e5 it files a question about one row (`astro`) under `possibleDuplicates`, which is meant for pairs.
-- **Not established:** one run per model, five scenarios by the prompt's author, no arm without the prompt. No row came from a source, so `corpus` with its `evidence` was not exercised: in e3 the source's oven is rightly proposed and not written.
+- **Not established:** one run per model, five scenarios by the prompt's author, no arm without the prompt. No row came from a source, so `corpus` with its `evidence`, half of what v2 changed, was not exercised: in e3 the source's oven is rightly proposed and not written ([#380](https://github.com/thorwhalen/rubricator/issues/380)).

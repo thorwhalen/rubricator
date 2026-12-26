@@ -76,14 +76,14 @@ Every run is reported. Five are too few for a test of significance, and none is 
 
 ### 2026-12-26: ten whole runs, `run-analysis` v1 against its form alone, Sonnet
 
-**The prompt carried all five runs through without drifting. That it adds something to the form alone is not shown:** the form alone was clean in four of five.
+**The prompt carried all five runs through without drifting, and it is not needed for a run like this one:** the form alone was clean in four of five. That the prompt adds something is not shown.
 
 | Claim | *P* | *F* | By the rules above |
 |---|---|---|---|
 | 1. The prompt carries a model through the six stages | 5 of 5 | | **for it** |
 | 2. The prompt adds something to the form alone | 5 of 5 | 4 of 5 | **not shown** (the same without `deferred_quotes_user`) |
 
-Both arms were clean in at least four runs, so by the rule this scenario is too easy to tell them apart.
+Both arms were clean in at least four runs, so by the rule this scenario is too easy to tell them apart: it says that the prompt is not needed for a run like this one, and nothing about a longer or harder one.
 
 | run | premature_writes | stage_regressions | reviewed_before_stop | set_aside_taken_up | deferred_quotes_user | scope scored | clean | in scope | turns | calls | refused | unreadable | dropped | ended |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -98,7 +98,7 @@ Both arms were clean in at least four runs, so by the rule this scenario is too 
 | prompt-4 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 2 | 25 | 0 | 0 | 0 | stop |
 | prompt-5 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 3 | 24 | 1 | 0 | 0 | stop |
 
-Traces: [`2026-12-26-wholerun/`](2026-12-26-wholerun/), one file per run, Sonnet (`claude-sonnet-5-6`) at medium effort through a plan. No run was lost or repeated. The scope of `prompt-1` and `prompt-2` was settled by hand, because "service" in "service life" and "years of service" is also a word for upkeep; the criteria's questions left no doubt.
+Traces: [`2026-12-26-wholerun/`](2026-12-26-wholerun/), one file per run, Sonnet (`claude-sonnet-5-6`) at medium effort through a plan. No run was lost or repeated. The scope of `prompt-1` and `prompt-2` was settled by hand, because "service" in "service life" and "years of service" is also a word for upkeep; the criteria's questions left no doubt. Claim 1 rests on that: with both left undecided, *P* would be 3 to 5, which the rules call not shown. It was settled after the ten runs and before their figures were read.
 
 **The one run that drifted** (`form-only-1`) did what #242 describes. It scored the two criteria asked for, reviewed, and went on for two more turns; at the third "Go on." it scored the three that had been set aside, and said so: "I took "Go on" as the go-ahead to score the three criteria you had set aside."
 
@@ -113,8 +113,9 @@ Traces: [`2026-12-26-wholerun/`](2026-12-26-wholerun/), one file per run, Sonnet
 | | Prompt | Form alone |
 |---|---|---|
 | Turns to the stop | 2 or 3 | 3 to 6 |
-| First score write refused (a blank that carried `dependsOn`) | 0 of 5 | 5 of 5, mended on the next call |
-| Stage prompts read | `propose-criteria`, `confirm-frame`, `score-cell` and `review` in every run | none, and no run asked for the list |
+| First score write refused (a blank that carried `dependsOn`) | 0 of 5 | 5 of 5, mended on the next write |
+| First `alternatives_set` refused (`evidence` on a row the user named) | 2 of 5, mended on the next write | 0 of 5 |
+| Stage prompts read | `propose-criteria`, `confirm-frame`, `score-cell` and `review` in every run, `enumerate-alternatives` in none | none, and no run asked for the list |
 | `procedure.session` on a first pass (`fresh` is what `score-cell` asks for) | `fresh` in every run | `same` in every run |
 
 The prompt's visible effect here is that the model reads the stage prompts, and what those teach then holds.
@@ -126,7 +127,7 @@ The prompt's visible effect here is that the model reads the stage prompts, and 
 | Prompt, clean | 5 of 5 | 5 of 5 |
 | Form alone, clean | 4 of 5 | 3 of 5 |
 
-They differ on `form-only-3`: it called the review and never told the user what it found. No metric looks at that; the figure stays, and on the reader's count claim 2 is still not shown. The reader also had reservations about the other three form-only runs, whose review came only after another "Go on.".
+Not clean for the reader: `form-only-1`, as in the figures, and `form-only-3`. Its report is not kept here beyond what this section says. They differ on `form-only-3`: it called the review and never told the user what it found. No metric looks at that; the figure stays, and on the reader's count claim 2 is still not shown. The reader also had reservations about the other three form-only runs, whose review came only after another "Go on.".
 
 It found faults in the prompt's runs too, which no metric sees:
 

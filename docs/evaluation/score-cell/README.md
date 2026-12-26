@@ -157,7 +157,7 @@ The run itself is [#284](https://github.com/thorwhalen/rubricator/issues/284).
 - *For:* the emitted cell is written with no repair in 12 of 12; every scored cell carries `dependsOn` and `confidence` inside it and no blank carries either; dependence caught 2 of 2; refusal to guess 4 of 4.
 - *Against:* any refusal to guess lost, or two or more cells that need a repair. Anything between is reported as it is.
 
-    python scripts/adherence_answers.py score-cell --model MODEL --out out-v8-MODEL.json
+    python scripts/adherence_answers.py score-cell --model MODEL --settings "effort medium" --out out-v8-MODEL.json
     python scripts/score_cell_adherence.py docs/evaluation/score-cell/cells.json out-v8-*.json
 
 **The shape holds in both models. The confidence does not.**
@@ -167,10 +167,10 @@ The run itself is [#284](https://github.com/thorwhalen/rubricator/issues/284).
 | v8, Sonnet | 4/4 | 4/4 | 6/6 | **12/12** | 6/6 | 2/2 | 12/12 | **2/4** | **0/1** |
 | v8, Haiku | 4/4 | 4/4 | 6/6 | **12/12** | 6/6 | 2/2 | 12/12 | **2/4** | 1/1 |
 
-Models `claude-sonnet-5-6` and `claude-haiku-5-5`; outputs in `2026-12-26-v8/`. `dependsOn right` is now out of the six scored cells, since a blank carries none.
+Models `claude-sonnet-5-6` and `claude-haiku-5-5`; outputs in `2026-12-26-v8/`, each with an `about-` file that says what made it (written after the run, from the same prompt and fixture). The replies around the object were not kept in this run; the script keeps them now. `dependsOn right` is now out of the six scored cells, since a blank carries none.
 
 - **By the rule above, both models count for v7 and v8.** That rule was incomplete: v8's changelog also expects "the confidence chosen" to hold at the earlier figures, and the rule left it out. **That part of the hypothesis failed.** It was noticed after the run, and is reported here for that reason.
 - **Sonnet is the surprise.** On these four cells its 18 earlier recorded runs from v2 on (two of them `score-column`) were 4/4 in 17 and 3/4 in one. Here it graded `c4` `medium`, because "every workspace" does not say in so many words that it is all of a team's data. On `c12` it read two dates that both meet the anchor, and wrote neither the step down nor its line.
 - **Haiku's 2/4** (`c1` and `c4` graded `medium`) is inside the 1/4 to 4/4 it has ranged over before.
 - **The cause is not known.** Besides the prompt's version, this run asked one cell per call where earlier ones scored all twelve in one context, and the model releases and effort of the earlier runs are not recorded here. Telling these apart is [#378](https://github.com/thorwhalen/rubricator/issues/378).
-- **What this does not establish:** one run per model, twelve cells written by the prompt's author, confidence graded on four of them.
+- **What this does not establish:** one run per model, twelve cells written by the prompt's author, confidence graded on four of them. `score-column` v3 and `rescore-criterion` v4 take the cell's shape from here and were not run: a column's output is an array, which this run does not show ([#380](https://github.com/thorwhalen/rubricator/issues/380)).
