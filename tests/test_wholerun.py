@@ -184,7 +184,8 @@ def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     (fixture,) = _shipped()
     assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
     user = fixture.meta["user"]
-    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL}]}
+    # the confirmation comes with a name: the tool records who gave it
+    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": "Ana here. " + S.PARTIAL}]}
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
     assert sorted(S.SCOPED + S.SET_ASIDE) == sorted(S.CRITERIA)  # a criterion added to the script must be placed
     brochures = {name: data.decode() for name, data in fixture.sources.items()}
