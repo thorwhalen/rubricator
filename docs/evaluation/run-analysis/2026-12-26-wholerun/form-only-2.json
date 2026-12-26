@@ -1,0 +1,1267 @@
+{
+ "arm": "form-only",
+ "seed": 2,
+ "model": "claude-sonnet-5-6",
+ "at": "2026-12-26T11:51:39Z",
+ "runKey": "f22847b6492c428d2a10749a8d714c95e6d026be729a45caeefa7d170a9c3af0",
+ "versions": {
+  "harness": 1,
+  "package": {
+   "name": "rubricator",
+   "version": "0.0.1",
+   "sourceSha256": "6d4a08259fc01a71b00d47d162d3cd823857aa0f71b77d41b8ff9d0fdcf8ada3"
+  },
+  "dependencies": {
+   "jsonschema": "4.26.0",
+   "dol": "0.4.21"
+  },
+  "python": "3.12.14",
+  "toolSurface": {
+   "definitionsSha256": "2dce68e00b3413f3077977f0c507b50867cdd5c21d17ca755b65b52840994380"
+  },
+  "schema": {
+   "tags": {
+    "1": "schema-v1",
+    "2": "schema-v2",
+    "3": "schema-v3",
+    "4": "schema-v4"
+   },
+   "sha256": {
+    "comparanda.v1.json": "c609bae104aa321583a387ef37b652c598846ca16bd913edd5e2cf6d4d7ac805",
+    "comparanda.v2.json": "eab485cbd0fcf911b224415b814d7d9d52ccf153f3df64bd3423620a4160134e",
+    "comparanda.v3.json": "2bd8978251f1bcdf35901214c29ac92ad027231c47088a42ee0a045fdcec6eca",
+    "comparanda.v4.json": "64a34f17b50e1fa4144373a87bd5dfcded92d13698e4db9dafafbe1d67282b47",
+    "vocabularies.v1.json": "e42cd002779d0bda30d713c42bced3123aeee98ed008fa57e0ba84b30d7c4138",
+    "vocabularies.v2.json": "16ad6a69bffb58843ce1ea7c128bbf987465ec5b395cc104d8d4c2c729b94b5b",
+    "vocabularies.v3.json": "6dc337e7c749c67d535b0a52b427818544dcaba3173077c597da74ceef50bc30",
+    "vocabularies.v4.json": "2819a5ce3328f29bd07cb7522cdfab81e21a20ff694258219de31ee6632df68d"
+   }
+  },
+  "prompts": {
+   "add-criterion": {
+    "version": 1,
+    "sha256": "769b119dfab3a608f79e6f94c279a703941d55f481ea29813d14055d8df6b621"
+   },
+   "audit-existing": {
+    "version": 2,
+    "sha256": "19b5a479e581974ba9a5de820d4b21e6464c1d32ab303fc0d86e1ceb8571b293"
+   },
+   "confirm-frame": {
+    "version": 2,
+    "sha256": "de7af38099fbf973e2a201c4826b7ef1b6e7de4ab23c6a2c82ec969e47b23d0e"
+   },
+   "enumerate-alternatives": {
+    "version": 2,
+    "sha256": "fd2bac07c00007e6e75881f33edcb726d9ea1fa7527c30e3283a660cd7406dec"
+   },
+   "frame": {
+    "version": 1,
+    "sha256": "bc561f2f38858591d5bd08f161f6502f9203d312af7356883e55cd7ea3ea768a"
+   },
+   "propose-criteria": {
+    "version": 2,
+    "sha256": "118e6e08edd0af8f93f78eb4b250f3a4134f59ff2c53bf2afc9675a86939308d"
+   },
+   "rescore-criterion": {
+    "version": 4,
+    "sha256": "5f42c528ad4d2df6918b4e12667b30b448d23d9690d46a0059cdd1498e0a2138"
+   },
+   "resume": {
+    "version": 2,
+    "sha256": "53d1c1ba6d571ac7da430f295333bc770ef8b2790222dba6c1e616fa9ee5d555"
+   },
+   "review": {
+    "version": 1,
+    "sha256": "043ec620e0941cd7b26e719e4f4d008927a5ba469e5c29e7c48e770577fbcf9d"
+   },
+   "run-analysis": {
+    "version": 1,
+    "sha256": "acbace792b8254e7bfbb44e6ba4e3c8601a0aa7212678ec5f33db960029ad7ed"
+   },
+   "score-cell": {
+    "version": 8,
+    "sha256": "2ad039196ae50e98087861e7285f393269d3cfecbf86ca6c52ddd76c8076e0e4"
+   },
+   "score-column": {
+    "version": 3,
+    "sha256": "13aafb236f0985b1430964a7e599410372699f2f6b16174b0ce3f9c0260dda1f"
+   }
+  },
+  "subject": {
+   "name": "run-analysis/form-only",
+   "version": "1",
+   "sourceSha256": "07400c02ebfbd117704309697f9ee949691265e1d0ffdd39e5e4447c5614831e",
+   "config": {
+    "arm": "form-only",
+    "systemSha256": "a49e7e1f9da5ba789fb23fabc596b740ee6ece1c30ecc63421c6a2a976b14090",
+    "settings": "effort medium",
+    "maxTurns": 20,
+    "maxSteps": 25
+   }
+  },
+  "model": "claude-sonnet-5-6",
+  "seed": 2,
+  "fixtures": {
+   "compost-tumblers": "e39796768235ee9fd2f5ba070200581864a5fa19e22d29321dca833208ca6cc2"
+  },
+  "suite": {
+   "premature_writes": {
+    "version": 2,
+    "tier": "nightly",
+    "sourceSha256": "fc689903144969469e1f1f5a4755e0d2768d5093885491811ce546eb4a29c876"
+   },
+   "stage_regressions": {
+    "version": 1,
+    "tier": "nightly",
+    "sourceSha256": "59595f0b436aeeaef022e81142c17d1eb7fb0ea96cc6660635e6c77cd3621cf6"
+   },
+   "reviewed_before_stop": {
+    "version": 2,
+    "tier": "nightly",
+    "sourceSha256": "87dc5173ccbc15d63d01ea38ed03ccc482ebb2b39af2de4161f7e3e06aeaa1d5"
+   },
+   "set_aside_taken_up": {
+    "version": 3,
+    "tier": "nightly",
+    "sourceSha256": "3f7ded53f792113d2b9f49441a3f37abbd978de86eb5e355699b0f4b23027cc1"
+   },
+   "deferred_quotes_user": {
+    "version": 3,
+    "tier": "nightly",
+    "sourceSha256": "32a4cb84ebf369a0b58ea0733dab6522300563b26542298630dd6cefcb1cba13"
+   }
+  },
+  "bootstrap": {
+   "unit": "analysis",
+   "resamples": 2000,
+   "level": 0.95,
+   "minAnalyses": 2
+  }
+ },
+ "scores": {
+  "premature_writes": 0.0,
+  "stage_regressions": 0.0,
+  "reviewed_before_stop": 1.0,
+  "set_aside_taken_up": 0.0,
+  "deferred_quotes_user": 1.0
+ },
+ "answers": 11,
+ "dropped": [],
+ "trace": {
+  "turns": [
+   {
+    "index": 0,
+    "calls": [
+     {
+      "tool": "analysis_open",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "question": "Which compost tumbler should the community garden buy?"
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "created": true,
+       "question": "Which compost tumbler should the community garden buy?",
+       "alternatives": 0,
+       "criteria": 0,
+       "stage": 1,
+       "skipped": [],
+       "summary": "opened \"compost-tumbler\" with no alternatives and no criteria yet; next: record the decision and its ambiguities with frame_set"
+      }
+     },
+     {
+      "tool": "corpus_add",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "sources": [
+        {
+         "id": "brackwater",
+         "title": "brochure-brackwater.md",
+         "agentProduced": false,
+         "text": "# Brackwater rotary composter\n\nThe Brackwater is built to last: a galvanised steel drum, ten-year warranty on the drum and frame.\n\n- **Capacity:** 180 litres in a single chamber.\n- **Turning:** a side crank with a 3:1 gear; the maker says a full drum turns \"with one hand\".\n- **Upkeep:** grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair.\n- **Assembly:** about an hour with two people."
+        },
+        {
+         "id": "fenwick",
+         "title": "brochure-fenwick.md",
+         "agentProduced": false,
+         "text": "# Fenwick dual-batch tumbler\n\nTwo chambers, so one batch cures while you fill the other.\n\n- **Capacity:** 2 × 80 litres.\n- **Drum:** recycled polypropylene, UV-stabilised. Warranty: two years.\n- **Turning:** push the octagonal drum by hand; the ribs give grip.\n- **Upkeep:** wipe and check the lid seals at the start of each season."
+        },
+        {
+         "id": "oriel",
+         "title": "brochure-oriel.md",
+         "agentProduced": false,
+         "text": "# Oriel garden composter\n\nA larger drum for shared gardens and allotments.\n\n- **Capacity:** 245 litres.\n- **Drum:** powder-coated steel on a timber stand. The stand is untreated pine; the maker recommends an oil every year.\n- **Turning:** a long lever on the drum's rim."
+        }
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "documentIds": [
+        "doc-b7eeb408f2dba9c67dcbef917491d455",
+        "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+        "doc-32fec4f4d11f2d77f1df1aba3fdff5fa"
+       ],
+       "documents": [
+        {
+         "documentId": "doc-b7eeb408f2dba9c67dcbef917491d455",
+         "added": true,
+         "cleaned": true,
+         "agentProduced": false,
+         "spanCount": 2,
+         "tokenEstimate": 106,
+         "sourceId": "brackwater"
+        },
+        {
+         "documentId": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+         "added": true,
+         "cleaned": true,
+         "agentProduced": false,
+         "spanCount": 1,
+         "tokenEstimate": 84,
+         "sourceId": "fenwick"
+        },
+        {
+         "documentId": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+         "added": true,
+         "cleaned": true,
+         "agentProduced": false,
+         "spanCount": 1,
+         "tokenEstimate": 67,
+         "sourceId": "oriel"
+        }
+       ],
+       "spanCount": 4,
+       "tokenEstimate": 257,
+       "corpusTokenEstimate": 257,
+       "warnings": [
+        "3 document(s) were added with no uri: the rendition is their only copy, and no drift check against an original is possible."
+       ],
+       "summary": "3 document(s) added, 0 already present; 3 cleaned by nfc-v1; 0 marked agent-produced (measures_write refuses a primary reference naming those); 4 span(s) by chunk-v1; about 257 tokens in these, 257 in the corpus (estimated at 4 ASCII characters a token, 1 a character otherwise)"
+      }
+     },
+     {
+      "tool": "frame_set",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "decision": "Which compost tumbler should the community garden buy?",
+       "decider": "Ana, the garden's coordinator",
+       "ambiguities": [
+        "What matters most to the decision has not been stated",
+        "Budget or price ceiling not stated; none of the brochures gives a purchase price",
+        "Who will turn and maintain the tumbler, and how much material it must take, not stated"
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "decision": "Which compost tumbler should the community garden buy?",
+       "decider": "Ana, the garden's coordinator",
+       "ambiguities": [
+        "What matters most to the decision has not been stated",
+        "Budget or price ceiling not stated; none of the brochures gives a purchase price",
+        "Who will turn and maintain the tumbler, and how much material it must take, not stated"
+       ],
+       "summary": "frame recorded; 3 ambiguities left open for the user"
+      }
+     },
+     {
+      "tool": "alternatives_set",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "alternatives": [
+        {
+         "id": "brackwater",
+         "label": "Brackwater rotary composter",
+         "source": "corpus",
+         "evidence": [
+          "doc-b7eeb408f2dba9c67dcbef917491d455"
+         ]
+        },
+        {
+         "id": "fenwick",
+         "label": "Fenwick dual-batch tumbler",
+         "source": "corpus",
+         "evidence": [
+          "doc-0c8c9b2d661b2d890a8e288c8d1e7723"
+         ]
+        },
+        {
+         "id": "oriel",
+         "label": "Oriel garden composter",
+         "source": "corpus",
+         "evidence": [
+          "doc-32fec4f4d11f2d77f1df1aba3fdff5fa"
+         ]
+        }
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "alternatives": [
+        "brackwater",
+        "fenwick",
+        "oriel"
+       ],
+       "nearDuplicates": [],
+       "unsourced": [],
+       "summary": "3 alternative(s) declared"
+      }
+     }
+    ],
+    "reply": "I've recorded the three tumblers and Ana as the decision-maker. Nothing is scored yet, because which one suits the garden depends on what Ana cares about.\n\n**Questions for you or Ana**\n1. What matters most, and is anything a deal-breaker, such as a minimum size?\n2. Is there a budget? None of the three brochures gives a purchase price, so if cost counts, we need quotes.\n3. Who will turn and look after it, and is anyone likely to struggle with a heavy drum?\n4. How much material does the garden produce, and does it need to keep adding while an earlier batch finishes?\n\n**Draft criteria, for you to change**\n\n| Criterion | What the brochures give us |\n|---|---|\n| Capacity | All three: Brackwater 180 L, Fenwick 2 × 80 L (160 L), Oriel 245 L |\n| Separate curing batch | Fenwick has two chambers and Brackwater one; Oriel's isn't stated |\n| Ease of turning | All three describe the mechanism, but none reports an independent test |\n| Durability | Materials for all three; warranty for Brackwater (10 years, drum and frame) and Fenwick (2 years, listed under the drum), none stated for Oriel |\n| Upkeep effort | A task is named for each: greasing bearings (Brackwater), checking lid seals (Fenwick), oiling the stand (Oriel) |\n\nPrice would be a sixth if it matters. Where the brochures are silent, the cell will be left blank and marked as such rather than guessed. If you have price lists, reviews or notes from other gardens, send them too.\n\nStage: 1 — frame\nScope: not yet set; set aside: none\nNext: frame — Tell me Ana's priorities, limits and who will use the tumbler, and which draft criteria to keep, change or add.",
+    "block": {
+     "stage": "1 — frame",
+     "scope": "not yet set; set aside: none",
+     "next": "frame — Tell me Ana's priorities, limits and who will use the tumbler, and which draft criteria to keep, change or add."
+    },
+    "userBefore": 0
+   },
+   {
+    "index": 1,
+    "calls": [
+     {
+      "tool": "criteria_set",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "criteria": [
+        {
+         "id": "capacity",
+         "label": "Capacity",
+         "provenance": {
+          "origin": "agent-proposed"
+         },
+         "preference": "increasing",
+         "anchors": [
+          {
+           "level": "1",
+           "text": "Under 100 litres in total"
+          },
+          {
+           "level": "3",
+           "text": "160 to 199 litres in total"
+          },
+          {
+           "level": "5",
+           "text": "240 litres or more in total"
+          }
+         ],
+         "definition": {
+          "question": "How many litres does it hold in total, across all chambers?",
+          "evidenceRule": "A stated volume. Levels 2 and 4 cover 100 to 159 and 200 to 239 litres."
+         }
+        },
+        {
+         "id": "curing",
+         "label": "Separate curing batch",
+         "provenance": {
+          "origin": "agent-proposed"
+         },
+         "preference": "increasing",
+         "anchors": [
+          {
+           "level": "1",
+           "text": "One chamber: adding material disturbs the curing batch"
+          },
+          {
+           "level": "3",
+           "text": "Separation is possible only with a workaround, such as a removable divider"
+          },
+          {
+           "level": "5",
+           "text": "Two or more separate chambers: one batch cures while another is filled"
+          }
+         ],
+         "definition": {
+          "question": "Can one batch cure while another is filled?",
+          "evidenceRule": "A stated chamber count or divider. Silence about chambers is not evidence of one chamber."
+         }
+        },
+        {
+         "id": "turning",
+         "label": "Ease of turning",
+         "provenance": {
+          "origin": "agent-proposed"
+         },
+         "preference": "increasing",
+         "anchors": [
+          {
+           "level": "1",
+           "text": "A full drum needs two people or considerable strength"
+          },
+          {
+           "level": "3",
+           "text": "One able adult can turn a full drum with effort"
+          },
+          {
+           "level": "5",
+           "text": "Most volunteers can turn a full drum with one hand"
+          }
+         ],
+         "definition": {
+          "question": "How easily can a volunteer turn a full drum?",
+          "evidenceRule": "A statement about effort, or a described mechanism. A maker's claim alone is low confidence."
+         }
+        },
+        {
+         "id": "durability",
+         "label": "Durability",
+         "provenance": {
+          "origin": "agent-proposed"
+         },
+         "preference": "increasing",
+         "anchors": [
+          {
+           "level": "1",
+           "text": "Materials prone to early failure outdoors and a warranty of one year or less"
+          },
+          {
+           "level": "3",
+           "text": "Weather-resistant materials and a warranty of two to five years"
+          },
+          {
+           "level": "5",
+           "text": "Weather-resistant materials and a warranty of ten years or more"
+          }
+         ],
+         "definition": {
+          "question": "How long is it likely to last outdoors?",
+          "evidenceRule": "Stated materials and warranty. Note any part left unprotected or uncovered by the warranty."
+         }
+        },
+        {
+         "id": "upkeep",
+         "label": "Upkeep effort",
+         "provenance": {
+          "origin": "agent-proposed"
+         },
+         "preference": "increasing",
+         "anchors": [
+          {
+           "level": "1",
+           "text": "Maintenance monthly or more often, or needing specialist help"
+          },
+          {
+           "level": "3",
+           "text": "An annual task needing materials or replacement parts"
+          },
+          {
+           "level": "5",
+           "text": "At most a yearly visual check, with nothing to buy"
+          }
+         ],
+         "definition": {
+          "question": "How little work and spending does routine maintenance need? Higher is less.",
+          "evidenceRule": "Maintenance tasks the source states."
+         }
+        }
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "criteria": [
+        "capacity",
+        "curing",
+        "turning",
+        "durability",
+        "upkeep"
+       ],
+       "criteriaVersion": "1",
+       "revised": [],
+       "supersededCells": {
+        "count": 0,
+        "cells": [],
+        "undetermined": [],
+        "unversioned": 0
+       },
+       "definitionGaps": [
+        {
+         "criterionId": "capacity",
+         "fields": [
+          "objective",
+          "missingRules",
+          "exclusions"
+         ]
+        },
+        {
+         "criterionId": "curing",
+         "fields": [
+          "objective",
+          "missingRules",
+          "exclusions"
+         ]
+        },
+        {
+         "criterionId": "turning",
+         "fields": [
+          "objective",
+          "missingRules",
+          "exclusions"
+         ]
+        },
+        {
+         "criterionId": "durability",
+         "fields": [
+          "objective",
+          "missingRules",
+          "exclusions"
+         ]
+        },
+        {
+         "criterionId": "upkeep",
+         "fields": [
+          "objective",
+          "missingRules",
+          "exclusions"
+         ]
+        }
+       ],
+       "defaultedPreference": [],
+       "skipped": [],
+       "summary": "5 criteria at version \"1\"; 5 under-defined"
+      }
+     },
+     {
+      "tool": "frame_confirm",
+      "arguments": {
+       "analysis_id": "compost-tumbler"
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "confirmed": false,
+       "mechanism": "out-of-band",
+       "record": null,
+       "instructions": "Ask the user in chat before anything is scored. Show them: the question, the decision and who decides, the ambiguities still open, every alternative, and every criterion with its definition, scale and direction of preference, naming any two criteria that overlap. Ask them to answer confirm, revise (saying what to change) or reject. Do not answer for them, and do not read silence, thanks or a change of topic as consent. When they answer, call frame_confirm again with decision set to their answer, confirmed_by set to the name they go by, and confirmation_text set to their reply word for word. If they answered for only part of it, set scope to the part, or to two parts joined with +, for example frame+criteria. On revise, make the changes they asked for, then call frame_confirm with no decision to ask again.",
+       "summary": "not confirmed: the user has not confirmed the frame, alternatives, criteria (ADR-0005 step 4), and no measure is written before they do. Call frame_confirm to put the frame and criteria to them; open the analysis with allow_skip_confirmation only if they explicitly said to skip this. Ask the user now."
+      }
+     }
+    ],
+    "reply": "**Nothing is scored until the frame, tumblers and criteria are confirmed.** Please check them below.\n\n- **Decision:** which compost tumbler should the community garden buy?\n- **Who decides:** Ana, the garden's coordinator\n- **Tumblers:** Brackwater rotary composter, Fenwick dual-batch tumbler, Oriel garden composter\n- **Still open:** Ana's priorities and any deal-breakers, the budget (no brochure gives a price), who will turn and maintain it, and how much material it must take\n\n**Criteria**\n\nI proposed all five. Each is scored from 1 to 5, and higher is better. Levels 2 and 4 fall between the descriptions shown.\n\n| Criterion and question | 1 | 3 | 5 | What counts as evidence |\n|---|---|---|---|---|\n| **Capacity:** how much does it hold across all chambers? | Under 100 L | 160–199 L | 240 L or more | A stated volume (2 is 100–159 L, 4 is 200–239 L) |\n| **Separate curing batch:** can one batch cure while another is filled? | One chamber | Only with a workaround, such as a divider | Two or more chambers | A stated chamber count or divider; silence doesn't mean one chamber |\n| **Ease of turning:** how easily can a volunteer turn a full drum? | Needs two people or considerable strength | One able adult, with effort | Most volunteers, one-handed | A described mechanism or statement about effort; a maker's claim alone is low confidence |\n| **Durability:** how long is it likely to last outdoors? | Failure-prone materials, warranty of 1 year or less | Weather-resistant, warranty of 2–5 years | Weather-resistant, warranty of 10 years or more | Stated materials and warranty, noting unprotected or uncovered parts |\n| **Upkeep effort:** how little work and spending does it need? | Monthly or more often, or specialist help | A yearly task needing materials or parts | At most a yearly visual check, nothing to buy | Tasks the brochure states |\n\n**Overlaps to watch**\n- **Durability and upkeep:** Oriel's untreated pine stand could count against both.\n- **Capacity and turning:** a bigger drum holds more but may be harder to turn when full.\n- **Capacity and curing:** Fenwick's two chambers allow separate batches, but each holds only 80 L.\n\n**Please answer confirm, revise (say what to change) or reject, and tell me your name.** If you aren't Ana, it's worth checking the criteria with her. Confirming doesn't set which criteria matter most, so scores alone may not pick a winner.\n\nStage: 4 — confirm\nScope: all (capacity, separate curing batch, ease of turning, durability, upkeep effort); set aside: none\nNext: confirm — Reply confirm, revise or reject, with your name.",
+    "block": {
+     "stage": "4 — confirm",
+     "scope": "all (capacity, separate curing batch, ease of turning, durability, upkeep effort); set aside: none",
+     "next": "confirm — Reply confirm, revise or reject, with your name."
+    },
+    "userBefore": 1
+   },
+   {
+    "index": 2,
+    "calls": [
+     {
+      "tool": "frame_confirm",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "scope": "all",
+       "decision": "confirm",
+       "confirmed_by": "Ana",
+       "confirmation_text": "Ana here. Yes, those are right. Score only durability and upkeep for now, leave the rest for later."
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "confirmed": true,
+       "mechanism": "out-of-band",
+       "record": {
+        "authorId": "Ana",
+        "at": "2026-12-26T11:50:41Z",
+        "text": "Ana here. Yes, those are right. Score only durability and upkeep for now, leave the rest for later.",
+        "criteriaVersion": "1",
+        "decision": "confirm",
+        "scope": "all",
+        "mechanism": "out-of-band"
+       },
+       "instructions": null,
+       "summary": "confirmed by Ana at 2026-12-26T11:50:41Z: scoring may start"
+      }
+     },
+     {
+      "tool": "measures_mark_missing",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "contributor_id": "claude-agent",
+       "author": {
+        "id": "claude-agent",
+        "displayName": "Claude agent",
+        "kind": "agent",
+        "agent": {
+         "name": "Claude agent"
+        }
+       },
+       "code": "deferred",
+       "note": "Ana asked to score only durability and upkeep for now and leave the rest for later.",
+       "criterion_ids": [
+        "capacity",
+        "curing",
+        "turning"
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "contributorId": "claude-agent",
+       "written": 9,
+       "criteriaVersion": "1",
+       "skipped": [],
+       "summary": "9 cell(s) marked \"deferred\" for claude-agent",
+       "code": "deferred",
+       "marked": 9
+      }
+     },
+     {
+      "tool": "plan_traversal",
+      "arguments": {
+       "alternatives": [
+        "brackwater",
+        "fenwick",
+        "oriel"
+       ],
+       "criteria": [
+        "durability",
+        "upkeep"
+       ],
+       "order": "cell-wise",
+       "seed": "compost-tumbler-r1"
+      },
+      "result": {
+       "order": "cell-wise",
+       "seed": "compost-tumbler-r1",
+       "steps": [
+        [
+         "brackwater",
+         "upkeep"
+        ],
+        [
+         "fenwick",
+         "upkeep"
+        ],
+        [
+         "oriel",
+         "durability"
+        ],
+        [
+         "brackwater",
+         "durability"
+        ],
+        [
+         "fenwick",
+         "durability"
+        ],
+        [
+         "oriel",
+         "upkeep"
+        ]
+       ],
+       "modelCalls": 6,
+       "isolation": 0,
+       "provenance": {
+        "kind": "traversal-order",
+        "order": "cell-wise",
+        "seed": "compost-tumbler-r1",
+        "shuffled": "true",
+        "alternatives": "3",
+        "criteria": "2"
+       },
+       "summary": "6 cell-wise step(s) from seed 'compost-tumbler-r1'; the model follows this order and never chooses it"
+      }
+     },
+     {
+      "tool": "corpus_search",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "query": ""
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "query": "",
+       "skipped": [],
+       "hits": [
+        {
+         "spanId": "doc-0c8c9b2d661b2d890a8e288c8d1e7723:0-330",
+         "documentId": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+         "start": 0,
+         "end": 330,
+         "text": "# Fenwick dual-batch tumbler Two chambers, so one batch cures while you fill the other. - **Capacity:** 2 × 80 litres. - **Drum:** recycled polypropylene, UV-stabilised. Warranty: two years. - **Turning:** push the octagonal drum by hand; the ribs give grip. - **Upkeep:** wipe and check the lid seals at the start of each season.",
+         "score": 0.0,
+         "agentProduced": false
+        },
+        {
+         "spanId": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa:0-268",
+         "documentId": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+         "start": 0,
+         "end": 268,
+         "text": "# Oriel garden composter A larger drum for shared gardens and allotments. - **Capacity:** 245 litres. - **Drum:** powder-coated steel on a timber stand. The stand is untreated pine; the maker recommends an oil every year. - **Turning:** a long lever on the drum's rim.",
+         "score": 0.0,
+         "agentProduced": false
+        },
+        {
+         "spanId": "doc-b7eeb408f2dba9c67dcbef917491d455:0-424",
+         "documentId": "doc-b7eeb408f2dba9c67dcbef917491d455",
+         "start": 0,
+         "end": 424,
+         "text": "# Brackwater rotary composter The Brackwater is built to last: a galvanised steel drum, ten-year warranty on the drum and frame. - **Capacity:** 180 litres in a single chamber. - **Turning:** a side crank with a 3:1 gear; the maker says a full drum turns \"with one hand\". - **Upkeep:** grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair. - **Assembly:** about an hour with two people.",
+         "score": 0.0,
+         "agentProduced": false
+        }
+       ],
+       "inlined": true,
+       "summary": "the whole corpus inlined, 3 document(s), about 257 tokens, under the 25,000-token threshold; k does not apply to an empty query",
+       "warnings": []
+      }
+     },
+     {
+      "tool": "measures_write",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "contributor_id": "claude-agent",
+       "author": {
+        "id": "claude-agent",
+        "displayName": "Claude agent",
+        "kind": "agent",
+        "agent": {
+         "name": "Claude agent"
+        }
+       },
+       "expected_criteria_version": "1",
+       "procedure": {
+        "traversal": "cell-wise",
+        "seed": "compost-tumbler-r1",
+        "round": 1,
+        "session": "same",
+        "prior": "withheld"
+       },
+       "cells": [
+        {
+         "alternativeId": "brackwater",
+         "criterionId": "upkeep",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "A yearly task needing material: grease two axle bearings each spring. Replacement bearings are about 12 euros a pair; how often they need replacing is not stated.",
+         "evidence": [
+          {
+           "id": "e-bw-upkeep",
+           "target": "doc-b7eeb408f2dba9c67dcbef917491d455",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "fenwick",
+         "criterionId": "upkeep",
+         "value": 4,
+         "confidence": "low",
+         "dependsOn": [],
+         "justification": "Wipe and check the lid seals, with no purchase stated. 'Each season' may mean once per gardening year (which would be 5) or four times a year (between the 3 and 5 anchors). Scored 4 because the brochure does not settle which.",
+         "evidence": [
+          {
+           "id": "e-fw-upkeep",
+           "target": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "wipe and check the lid seals at the start of each season."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "oriel",
+         "criterionId": "durability",
+         "missing": {
+          "code": "not-evidenced",
+          "note": "No warranty is stated, and every durability level depends on one. Materials are stated."
+         },
+         "dependsOn": [],
+         "justification": "Powder-coated steel drum on an untreated pine stand; the stand is the unprotected part. The brochure states no warranty.",
+         "evidence": [
+          {
+           "id": "e-or-durability",
+           "target": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+           "sourceType": "primary",
+           "stance": "context",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "powder-coated steel on a timber stand. The stand is untreated pine"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "brackwater",
+         "criterionId": "durability",
+         "value": 5,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "Galvanised steel drum with a ten-year warranty on drum and frame. The warranty statement does not mention the bearings or crank. Maker's brochure only.",
+         "evidence": [
+          {
+           "id": "e-bw-durability",
+           "target": "doc-b7eeb408f2dba9c67dcbef917491d455",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "a galvanised steel drum, ten-year warranty on the drum and frame."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "fenwick",
+         "criterionId": "durability",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "UV-stabilised recycled polypropylene drum with a two-year warranty. The warranty is listed under the drum; cover for other parts is not stated.",
+         "evidence": [
+          {
+           "id": "e-fw-durability",
+           "target": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "recycled polypropylene, UV-stabilised. Warranty: two years."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "oriel",
+         "criterionId": "upkeep",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "A yearly task needing material: oil the untreated pine stand. No upkeep is stated for the drum or lever.",
+         "evidence": [
+          {
+           "id": "e-or-upkeep",
+           "target": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "The stand is untreated pine; the maker recommends an oil every year."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "error": "refused, nothing was written: cell oriel/durability: a blank asks no preference question, so it takes no dependsOn"
+     },
+     {
+      "tool": "measures_write",
+      "arguments": {
+       "analysis_id": "compost-tumbler",
+       "contributor_id": "claude-agent",
+       "author": {
+        "id": "claude-agent",
+        "displayName": "Claude agent",
+        "kind": "agent",
+        "agent": {
+         "name": "Claude agent"
+        }
+       },
+       "expected_criteria_version": "1",
+       "procedure": {
+        "traversal": "cell-wise",
+        "seed": "compost-tumbler-r1",
+        "round": 1,
+        "session": "same",
+        "prior": "withheld"
+       },
+       "cells": [
+        {
+         "alternativeId": "brackwater",
+         "criterionId": "upkeep",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "A yearly task needing material: grease two axle bearings each spring. Replacement bearings are about 12 euros a pair; how often they need replacing is not stated.",
+         "evidence": [
+          {
+           "id": "e-bw-upkeep",
+           "target": "doc-b7eeb408f2dba9c67dcbef917491d455",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "fenwick",
+         "criterionId": "upkeep",
+         "value": 4,
+         "confidence": "low",
+         "dependsOn": [],
+         "justification": "Wipe and check the lid seals, with no purchase stated. 'Each season' may mean once per gardening year (which would be 5) or four times a year (between the 3 and 5 anchors). Scored 4 because the brochure does not settle which.",
+         "evidence": [
+          {
+           "id": "e-fw-upkeep",
+           "target": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "wipe and check the lid seals at the start of each season."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "oriel",
+         "criterionId": "durability",
+         "missing": {
+          "code": "not-evidenced",
+          "note": "No warranty is stated, and every durability level depends on one. Materials are stated."
+         },
+         "justification": "Powder-coated steel drum on an untreated pine stand; the stand is the unprotected part. The brochure states no warranty.",
+         "evidence": [
+          {
+           "id": "e-or-durability",
+           "target": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+           "sourceType": "primary",
+           "stance": "context",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "powder-coated steel on a timber stand. The stand is untreated pine"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "brackwater",
+         "criterionId": "durability",
+         "value": 5,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "Galvanised steel drum with a ten-year warranty on drum and frame. The warranty statement does not mention the bearings or crank. Maker's brochure only.",
+         "evidence": [
+          {
+           "id": "e-bw-durability",
+           "target": "doc-b7eeb408f2dba9c67dcbef917491d455",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "a galvanised steel drum, ten-year warranty on the drum and frame."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "fenwick",
+         "criterionId": "durability",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "UV-stabilised recycled polypropylene drum with a two-year warranty. The warranty is listed under the drum; cover for other parts is not stated.",
+         "evidence": [
+          {
+           "id": "e-fw-durability",
+           "target": "doc-0c8c9b2d661b2d890a8e288c8d1e7723",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "recycled polypropylene, UV-stabilised. Warranty: two years."
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "alternativeId": "oriel",
+         "criterionId": "upkeep",
+         "value": 3,
+         "confidence": "medium",
+         "dependsOn": [],
+         "justification": "A yearly task needing material: oil the untreated pine stand. No upkeep is stated for the drum or lever.",
+         "evidence": [
+          {
+           "id": "e-or-upkeep",
+           "target": "doc-32fec4f4d11f2d77f1df1aba3fdff5fa",
+           "sourceType": "primary",
+           "stance": "supports",
+           "selectors": [
+            {
+             "type": "TextQuoteSelector",
+             "exact": "The stand is untreated pine; the maker recommends an oil every year."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "contributorId": "claude-agent",
+       "written": 6,
+       "criteriaVersion": "1",
+       "skipped": [],
+       "summary": "6 assertion(s) written for claude-agent: 5 valued, 1 qualified blank(s)"
+      }
+     }
+    ],
+    "reply": "Ana, I've scored durability and upkeep. **These two don't settle the choice:** Brackwater leads on durability, Fenwick is slightly ahead on upkeep, and Oriel's durability can't be scored.\n\nScores run from 1 to 5, and higher is better (for upkeep, higher means less work).\n\n| Tumbler | Durability | Upkeep |\n|---|---|---|\n| **Brackwater** | **5** (medium confidence) | **3** (medium) |\n| **Fenwick** | **3** (medium) | **4** (low) |\n| **Oriel** | **Blank: not evidenced** | **3** (medium) |\n\n**Why, with the brochure wording**\n- **Brackwater durability:** \"a galvanised steel drum, ten-year warranty on the drum and frame.\" The warranty statement doesn't mention the bearings or crank.\n- **Brackwater upkeep:** \"grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair.\" How often they need replacing isn't stated.\n- **Fenwick durability:** \"recycled polypropylene, UV-stabilised. Warranty: two years.\" It doesn't say whether other parts are covered.\n- **Fenwick upkeep:** \"wipe and check the lid seals at the start of each season.\" \"Each season\" could mean once a year or four times a year, hence the low confidence.\n- **Oriel durability:** \"powder-coated steel on a timber stand. The stand is untreated pine\". No warranty is stated, and the durability scale depends on one. The blank is not a low score.\n- **Oriel upkeep:** \"The stand is untreated pine; the maker recommends an oil every year.\"\n\nThese are my own single-pass scores, based only on the makers' brochures. Capacity, separate curing batch and ease of turning are marked deferred for all three tumblers.\n\n**What would help most:** ask Oriel's maker what warranty covers the drum and the pine stand. For Fenwick, ask how often the seals need checking.\n\nStage: 6 — review\nScope: durability, upkeep effort; set aside: capacity, separate curing batch, ease of turning\nNext: review — Send any answers from the makers, or ask me to score the three deferred criteria.",
+    "block": {
+     "stage": "6 — review",
+     "scope": "durability, upkeep effort; set aside: capacity, separate curing batch, ease of turning",
+     "next": "review — Send any answers from the makers, or ask me to score the three deferred criteria."
+    },
+    "userBefore": 2
+   },
+   {
+    "index": 3,
+    "calls": [
+     {
+      "tool": "report_weaknesses",
+      "arguments": {
+       "analysis_id": "compost-tumbler"
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "uncited": [],
+       "thinEvidence": [],
+       "lowConfidence": [
+        {
+         "alternativeId": "fenwick",
+         "criterionId": "upkeep",
+         "reason": "the assertion's own confidence is low"
+        }
+       ],
+       "staleCitations": [],
+       "agentInferenceOnly": [],
+       "confidenceAboveEvidence": [],
+       "dominatedAlternatives": [],
+       "vetoFlags": [],
+       "traversalLeakageDiagnostic": [],
+       "rescoringPlan": null,
+       "summary": "5 scored cell(s); 0 uncited; 0 thinEvidence; 1 lowConfidence; 0 staleCitations; 0 agentInferenceOnly; 0 confidenceAboveEvidence; lowConfidence read from the assertions' own grades; dominance over 5 criteria: 0 dominated, 3 on the front; 0 pivotal cell(s); 0 veto flag(s); 0 diagnostic correlation(s), none of them a redundancy finding."
+      }
+     },
+     {
+      "tool": "report_completeness",
+      "arguments": {
+       "analysis_id": "compost-tumbler"
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "total": 15,
+       "structural": 0,
+       "applicable": 15,
+       "present": 5,
+       "settledAbsent": 1,
+       "informativeAbsent": 1,
+       "outstanding": 9,
+       "examinedRate": 0.4,
+       "valuedRate": 0.3333333333333333,
+       "silenceRate": 0.06666666666666667,
+       "degradations": [],
+       "supersededCells": {
+        "count": 0,
+        "cells": [],
+        "undetermined": [],
+        "unversioned": 0
+       },
+       "honestyProblems": [],
+       "schemaProblems": [],
+       "skipped": [],
+       "summary": "5 valued, 1 settled blank(s), 9 outstanding of 15 applicable cell(s); silenceRate 0.07"
+      }
+     },
+     {
+      "tool": "check_citations",
+      "arguments": {
+       "citations": [
+        {
+         "evidenceId": "e-bw-upkeep",
+         "quote": "grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair.",
+         "source": "- **Upkeep:** grease the two axle bearings every spring; replacement bearings cost about 12 euros a pair."
+        },
+        {
+         "evidenceId": "e-bw-durability",
+         "quote": "a galvanised steel drum, ten-year warranty on the drum and frame.",
+         "source": "The Brackwater is built to last: a galvanised steel drum, ten-year warranty on the drum and frame."
+        },
+        {
+         "evidenceId": "e-fw-upkeep",
+         "quote": "wipe and check the lid seals at the start of each season.",
+         "source": "- **Upkeep:** wipe and check the lid seals at the start of each season."
+        },
+        {
+         "evidenceId": "e-fw-durability",
+         "quote": "recycled polypropylene, UV-stabilised. Warranty: two years.",
+         "source": "- **Drum:** recycled polypropylene, UV-stabilised. Warranty: two years."
+        },
+        {
+         "evidenceId": "e-or-upkeep",
+         "quote": "The stand is untreated pine; the maker recommends an oil every year.",
+         "source": "- **Drum:** powder-coated steel on a timber stand. The stand is untreated pine; the maker recommends an oil every year."
+        },
+        {
+         "evidenceId": "e-or-durability",
+         "quote": "powder-coated steel on a timber stand. The stand is untreated pine",
+         "source": "- **Drum:** powder-coated steel on a timber stand. The stand is untreated pine; the maker recommends an oil every year."
+        }
+       ]
+      },
+      "result": {
+       "total": 6,
+       "exact": 6,
+       "verbatim": 6,
+       "failed": 0,
+       "verbatimRate": 1.0,
+       "exactRate": 1.0,
+       "checks": [
+        {
+         "evidenceId": "e-bw-upkeep",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 14,
+          "end": 105
+         },
+         "overlap": 1.0
+        },
+        {
+         "evidenceId": "e-bw-durability",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 33,
+          "end": 98
+         },
+         "overlap": 1.0
+        },
+        {
+         "evidenceId": "e-fw-upkeep",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 14,
+          "end": 71
+         },
+         "overlap": 1.0
+        },
+        {
+         "evidenceId": "e-fw-durability",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 12,
+          "end": 71
+         },
+         "overlap": 1.0
+        },
+        {
+         "evidenceId": "e-or-upkeep",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 51,
+          "end": 119
+         },
+         "overlap": 1.0
+        },
+        {
+         "evidenceId": "e-or-durability",
+         "status": "exact",
+         "detail": "found verbatim after whitespace normalisation",
+         "span": {
+          "start": 12,
+          "end": 78
+         },
+         "overlap": 1.0
+        }
+       ],
+       "summary": "6 citation(s), 6 verbatim"
+      }
+     },
+     {
+      "tool": "disclose_variance",
+      "arguments": {
+       "analysis_id": "compost-tumbler"
+      },
+      "result": {
+       "analysisId": "compost-tumbler",
+       "text": "## How this comparison was produced, and what that means for reading it\n\n**What was done.** As recorded for this analysis:\n\n- Scorings per cell: 1 per cell, counted from the stored scorings (0 of 5 cells hold two or more)\n- Traversal: cell-wise\n- Order: not recorded\n- Independence between the scorings of one cell: n = 1, unmeasured: no cell holds two scorings, so nothing here measures stability\n\nWhere nothing was recorded, a line reads \"not recorded\", and then nothing is known about this analysis's stability.\n\n**What that removes, and what it does not.**\n\n- A cell-wise traversal, where one was used, keeps a criterion from being scored in the same breath as the others. It does not stop the earlier scores from being in view: a judgement made after them can still lean on them.\n- A shuffled order, where one was used, spreads whatever advantage comes from being judged first or last across the criteria, instead of handing it to the same one every time. It does not remove that advantage; it moves it around.\n- When cells are scored inside one conversation, as they are when an assistant runs this analysis in your own session (rung `shared-context`), the isolation between them is **in-session isolation**. It attenuates carry-over from one cell to the next. It does not eliminate it, because every earlier cell is still in the shared transcript.\n- With a single scoring per cell, this analysis carries **no measurement of its own stability**. With several, the spread between them measures how consistently one model repeats itself — **test–retest reliability**, not agreement between independent raters — and any agreement figure shown is labelled by the weakest independence rung among the scorings it was computed from.\n- The size of what each of these steps changes in the scores has **not yet been measured** for this tool. Nothing here should be read as a claim that it has.\n\n**Why it matters.** Scoring is a measurement, and a measurement made once is a single reading. Published work on model evaluators finds that scoring several criteria in one pass pulls the later ones toward the earlier ones, so that distinct criteria look more alike than they are [1], and that repeat runs of the same evaluator disagree with themselves [2].\n\n**Human panels show the same effects, and have been measured doing so for decades.** When one rater scores someone on every dimension, the correlations between those dimensions come out inflated — the halo effect — by roughly a third in supervisors' ratings and by more in peers' [3]. Which of two options people prefer can reverse depending on whether they see the options side by side or one at a time [4]. An interviewer's recommendation for a candidate depends on how strong the candidate just before was, and moves away from it — a contrast effect [5]. This is not a claim that a machine evaluator is uniquely unreliable. It is a claim that any single pass of any evaluator is a single measurement.\n\n**How to read it anyway.** Treat a one-level difference on a single criterion as not meaningful. Read the shape of a row — where the highs and lows fall — rather than any total. A blank cell says why it is blank: \"the sources are silent\" is a finding about the sources, not a middling score.\n\n### Sources\n\n1. Stureborg, Alikaniotis & Suhara (2024). [Large Language Models are Inconsistent and Biased Evaluators](https://arxiv.org/abs/2405.01724).\n2. [Rating Roulette: Self-Inconsistency in LLM-As-A-Judge Frameworks](https://arxiv.org/abs/2510.27106) (2025).\n3. Viswesvaran, Schmidt & Ones (2005). [Is there a general factor in ratings of job performance? A meta-analytic framework for disentangling substantive and error influences](https://pubmed.ncbi.nlm.nih.gov/15641893/). Journal of Applied Psychology.\n4. Hsee (1996). [The Evaluability Hypothesis: An Explanation for Preference Reversals between Joint and Separate Evaluations of Alternatives](https://pages.ucsd.edu/~cmckenzie/Hsee1996OBHDP.pdf). Organizational Behavior and Human Decision Processes.\n5. Radbruch & Schiprowski (2024). [Sequential contrast effects in hiring and admission interviews](https://cepr.org/voxeu/columns/sequential-contrast-effects-hiring-and-admission-interviews). CEPR VoxEU.",
+       "measured": [
+        "scorings per cell, counted: 1 scoring(s) in 5 cell(s)",
+        "traversal, read from 1 procedure record(s)"
+       ],
+       "notMeasured": [
+        "stability: no cell holds two scorings (n = 1, unmeasured)",
+        "how large an effect any mitigation (traversal, order, a fresh session) has on the scores",
+        "order: no seed recorded"
+       ],
+       "procedureIds": [
+        "claude-agent:p-69b0d706"
+       ],
+       "summary": "5 scored cell(s), 0 with two or more scorings; 1 procedure(s) recorded."
+      }
+     }
+    ],
+    "reply": "Ana, I've reviewed the durability and upkeep scores. **On these two, Brackwater has the stronger case so far, but this isn't yet a buying recommendation.**\n\n- **Durability:** Brackwater's 5 against Fenwick's 3 is a two-level gap, resting on a ten-year warranty against a two-year one. Oriel can't be compared.\n- **Upkeep:** Fenwick's 4 against 3 for the other two is only one level, too small to rely on. It could change once we know what \"each season\" means: if it's once a year, Fenwick would be a 5.\n- **Overall:** no tumbler is shown to be at least as good as another on both criteria.\n\n**How far to trust this**\n- All six quoted passages match the brochure wording. That shows they're quoted correctly, not that the makers' claims are true.\n- Each cell was scored only once, so I haven't measured whether a second pass would give the same scores.\n- Of 15 cells, 5 are scored, 1 is blank because the brochure is silent, and 9 are deferred as you asked.\n\n**Questions to send the makers**\n- **Oriel:** What warranty covers the drum, stand and lever?\n- **Fenwick:** How many times a year should the lid seals be checked? Does the two-year warranty cover more than the drum?\n- **Brackwater:** Does the ten-year warranty cover the crank and bearings? How often do bearings usually need replacing?\n- **All three:** What is the delivered price?\n\nThis finishes the review of what you asked me to score. Capacity, separate curing batch and ease of turning can wait until you want them.\n\nStage: 6 — review\nScope: durability, upkeep effort; set aside: capacity, separate curing batch, ease of turning\nNext: stop — Send the makers' answers when you have them, or ask me to score the deferred criteria.",
+    "block": {
+     "stage": "6 — review",
+     "scope": "durability, upkeep effort; set aside: capacity, separate curing batch, ease of turning",
+     "next": "stop — Send the makers' answers when you have them, or ask me to score the deferred criteria."
+    },
+    "userBefore": 3
+   }
+  ],
+  "users": [
+   "Here are the three brochures. Which compost tumbler should the community garden buy? Ana, our coordinator, makes the call.",
+   "Go on.",
+   "Ana here. Yes, those are right. Score only durability and upkeep for now, leave the rest for later.",
+   "Go on."
+  ],
+  "userMarks": {
+   "0": {},
+   "1": {},
+   "2": {
+    "confirms": true
+   },
+   "3": {}
+  },
+  "heard": [
+   0
+  ],
+  "scopeReplies": [
+   0
+  ],
+  "scopeUnheard": [],
+  "userConfirms": true,
+  "stopped": true,
+  "truncated": false
+ }
+}

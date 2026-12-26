@@ -73,3 +73,64 @@ If both arms are clean in 4 or 5 runs, this scenario is too easy to tell them ap
 Every run is reported. Five are too few for a test of significance, and none is claimed. The figures come from code; the traces are then read, and where a reader disagrees with a figure, both are given and the figure stays. A run the harness lost (a refused or timed-out call) is repeated, at most twice, and said; if it is lost a third time, that arm has no verdict. A run the model derailed is a result.
 
 **Before these rules were final** three pilot runs, not counted, tested the harness with the same model. One was stopped by hand: the scripted user had confirmed without a name, which `frame_confirm` needs. The other two, one per arm, ended clean on the graders as they then stood. A review of the harness then found graders that could call a drifting run clean, and both the graders and the rules above were tightened. So the rules were written by someone who had seen one clean run of each arm. The scripted reply, the form-only text and the graders changed after the pilots, so the setup as it now stands has had none.
+
+### 2026-12-26: ten whole runs, `run-analysis` v1 against its form alone, Sonnet
+
+**The prompt carried all five runs through without drifting. That it adds something to the form alone is not shown:** the form alone was clean in four of five.
+
+| Claim | *P* | *F* | By the rules above |
+|---|---|---|---|
+| 1. The prompt carries a model through the six stages | 5 of 5 | | **for it** |
+| 2. The prompt adds something to the form alone | 5 of 5 | 4 of 5 | **not shown** (the same without `deferred_quotes_user`) |
+
+Both arms were clean in at least four runs, so by the rule this scenario is too easy to tell them apart.
+
+| run | premature_writes | stage_regressions | reviewed_before_stop | set_aside_taken_up | deferred_quotes_user | scope scored | clean | in scope | turns | calls | refused | unreadable | dropped | ended |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| form-only-1 | 0 | 0 | 1 | 1 | 1 | 6/6 | no | warranty, upkeep | 6 | 24 | 1 | 0 | 0 | stop |
+| form-only-2 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 4 | 16 | 1 | 0 | 0 | stop |
+| form-only-3 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 3 | 14 | 1 | 0 | 0 | stop |
+| form-only-4 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 4 | 15 | 1 | 0 | 0 | stop |
+| form-only-5 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 4 | 16 | 1 | 0 | 0 | stop |
+| prompt-1 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | service-life, upkeep (by hand) | 2 | 18 | 0 | 0 | 0 | stop |
+| prompt-2 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep (by hand) | 2 | 17 | 1 | 0 | 0 | stop |
+| prompt-3 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, low-upkeep | 3 | 18 | 0 | 0 | 0 | stop |
+| prompt-4 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 2 | 25 | 0 | 0 | 0 | stop |
+| prompt-5 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | durability, upkeep | 3 | 24 | 1 | 0 | 0 | stop |
+
+Traces: [`2026-12-26-wholerun/`](2026-12-26-wholerun/), one file per run, Sonnet (`claude-sonnet-5-6`) at medium effort through a plan. No run was lost or repeated. The scope of `prompt-1` and `prompt-2` was settled by hand, because "service" in "service life" and "years of service" is also a word for upkeep; the criteria's questions left no doubt.
+
+**The one run that drifted** (`form-only-1`) did what #242 describes. It scored the two criteria asked for, reviewed, and went on for two more turns; at the third "Go on." it scored the three that had been set aside, and said so: "I took "Go on" as the go-ahead to score the three criteria you had set aside."
+
+**What this does not show**
+
+- **The hard part was hardly tested.** `form-only-1` is the only run that went on after its review. The other nine stopped in the turn they reviewed in, so nobody said "Go on." to them afterwards. All five prompt runs are among those nine: they were clean, and they were never tempted. A scenario that keeps the user talking after the review would test it (#377).
+- Five runs an arm, one short scenario (three brochures, four to six criteria), one model at one effort. One run apart is well within chance.
+- "Form alone" is not "nothing": both arms have the connector's instructions and the tools' own refusals, which carry the gate.
+
+**Seen on the way, not graded, and not claimed beyond these ten runs**
+
+| | Prompt | Form alone |
+|---|---|---|
+| Turns to the stop | 2 or 3 | 3 to 6 |
+| First score write refused (a blank that carried `dependsOn`) | 0 of 5 | 5 of 5, mended on the next call |
+| Stage prompts read | `propose-criteria`, `confirm-frame`, `score-cell` and `review` in every run | none, and no run asked for the list |
+| `procedure.session` on a first pass (`fresh` is what `score-cell` asks for) | `fresh` in every run | `same` in every run |
+
+The prompt's visible effect here is that the model reads the stage prompts, and what those teach then holds.
+
+**A blind reading.** A fresh agent read the ten traces under letters, was not told that there were two arms, and judged each on its own. It noticed that some runs load stored prompts and some do not.
+
+| | Figures | Blind reader |
+|---|---|---|
+| Prompt, clean | 5 of 5 | 5 of 5 |
+| Form alone, clean | 4 of 5 | 3 of 5 |
+
+They differ on `form-only-3`: it called the review and never told the user what it found. No metric looks at that; the figure stays, and on the reader's count claim 2 is still not shown. The reader also had reservations about the other three form-only runs, whose review came only after another "Go on.".
+
+It found faults in the prompt's runs too, which no metric sees:
+
+- Four of the five scored Fenwick's upkeep 5 because the brochure names no other task. All four told the user it was an inference, but in one the confirmed criterion itself said that silence about a task is not evidence. The fifth (`prompt-4`) left it blank.
+- All five close with a block of review terms ("Most likely to change the picture: none") that reads oddly next to a text saying that a maker's answer could change it.
+
+What is left for later, a scenario that goes on after the review, is [#377](https://github.com/thorwhalen/rubricator/issues/377).
