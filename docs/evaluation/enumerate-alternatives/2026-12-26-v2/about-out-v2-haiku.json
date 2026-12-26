@@ -1,0 +1,8 @@
+{
+ "evaluation": "enumerate-alternatives",
+ "model": "claude-haiku-5-5",
+ "settings": "effort medium",
+ "promptVersion": 2,
+ "promptBodySha256": "fd2bac07c00007e6e75881f33edcb726d9ea1fa7527c30e3283a660cd7406dec",
+ "fixtureSha256": "b104045d8650fd81c8fece8cc9f9d99d3f76c8f658c21dd821b10a7bb674bf2f"
+}

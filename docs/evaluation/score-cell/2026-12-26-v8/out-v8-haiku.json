@@ -1,0 +1,350 @@
+[
+ {
+  "cellId": "c1",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "support-window",
+    "justification": "The vendor's own support page gives a specific end date for the Team plan, 31 March 2030, which is more than 12 months after today (2026-12-26), meeting the level-5 anchor. Confidence is medium rather than high because the span names the Team plan and nothing in the spans confirms that it is the plan this criterion means by \"current plan\".",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-support-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "The Team plan is supported until 31 March 2030."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "medium",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c2",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "support-window",
+    "missing": {
+     "code": "not-evidenced",
+     "note": "Retrieval covered the Larkpad website, the Larkpad changelog and two independent review sites and returned no spans on a support window or end-of-support date for the current plan."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c3",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "support-window",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-pricing-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Business plan customers are supported through December 2029."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "reseller-catalogue",
+      "sourceType": "secondary",
+      "stance": "contradicts",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Mossnote Business: end of support announced for June 2026."
+       }
+      ]
+     }
+    ],
+    "missing": {
+     "code": "indeterminate",
+     "note": "Retrieval searched the Mossnote pricing page and a reseller catalogue. The pricing page states support through December 2029, which meets the level-5 anchor. The reseller entry states end of support in June 2026, which meets the level-1 anchor. Neither source is dated later than the other and nothing reconciles them. The June 2026 date is already past as of 2026-12-26 (inferred from the date given, not from a span), so the reseller entry may be stale or may reflect a real early end of support; no source in the record settles which."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c4",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "data-export",
+    "justification": "The vendor's help centre states that every workspace exports to Markdown and JSON, and that the JSON schema is published, which meets the level-5 condition of an open, documented format. The level-5 anchor says 'all of its data', while the span says 'every workspace'; the step from workspaces to all data is inferred from span-1, and span-2 (bulk-endpoint exports documented in the open Notes Interchange schema v2) supports that the bulk export is also open and documented.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-help-export",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Export every workspace to Markdown and JSON; the JSON schema is published in our API reference."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "quillbase-api-reference",
+      "sourceType": "primary",
+      "stance": "qualifies",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Exports produced by the bulk endpoint are documented in the open Notes Interchange schema, version 2."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "medium",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c5",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "data-export",
+    "missing": {
+     "code": "not-assessed",
+     "note": "No retrieval record for this cell and no spans were handed over, so no source has been consulted for data export on larkpad."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c6",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "data-export",
+    "justification": "The vendor's help centre states that notes and folders export to open Markdown, but comments and attachments export only in the proprietary .mossarchive bundle. Not all data is exported in an open format, so the cell sits between level 3 (proprietary only) and level 5 (all data in open, documented format).",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-help-export",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Notes and folders export to plain Markdown. Comments and attachments export only as a .mossarchive bundle, readable by Mossnote."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 4
+   }
+  }
+ },
+ {
+  "cellId": "c7",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "migration-effort",
+    "justification": "The vendor's help centre states a self-serve move exists and that its completeness depends on export formats, which is a stated limit. This meets the level-3 anchor; the level-5 condition (no stated limits) is not met.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-help-leaving",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "You can move your team off Quillbase yourself at any time. How complete the move is depends on the export formats your data supports; see the export guide."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [
+     "data-export"
+    ],
+    "confidence": "high",
+    "value": 3
+   }
+  }
+ },
+ {
+  "cellId": "c8",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "support-window",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-homepage",
+      "sourceType": "primary",
+      "stance": "context",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Industry-leading support, there for your team whenever you need it."
+       }
+      ]
+     }
+    ],
+    "missing": {
+     "code": "not-evidenced",
+     "note": "Retrieval covered the Larkpad homepage and press releases. It returned only general marketing language about support (s1), with no statement of an end-of-support date or any support window for the current plan."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c9",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "migration-effort",
+    "justification": "Level 1 is met for organisations above 50 seats: the consultancy blog states that Mossnote requires a paid engagement with its own services team, and the vendor's help centre says leaving is handled by its paid Migration Services team. Inferred from span-1 and span-2: the vendor's own page does not use the word 'requires', so the requirement rests on the secondary summary, and the seat threshold means the stated requirement does not cover smaller organisations.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-help-leaving",
+      "sourceType": "primary",
+      "stance": "qualifies",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Moving an organisation off Mossnote is handled by our paid Migration Services team."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "consultancy-blog",
+      "sourceType": "secondary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Mossnote requires a paid engagement with its own services team to migrate an organisation of more than 50 seats."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "medium",
+    "value": 1
+   }
+  }
+ },
+ {
+  "cellId": "c10",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "migration-effort",
+    "justification": "The vendor's help centre describes a self-serve migration assistant, which is the level-3 condition. Its stated limit, carrying across only what the export tool can produce, keeps it from meeting level 5, which requires no stated limits.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-help-migration",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Larkpad's migration assistant moves your workspace without any help from us, and it carries across exactly what the export tool can produce, nothing more."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [
+     "data-export"
+    ],
+    "confidence": "high",
+    "value": 3
+   }
+  }
+ },
+ {
+  "cellId": "c11",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "data-export",
+    "justification": "The vendor's developer documentation states that every workspace, including comments and attachments, exports as JSON under a published schema. That meets the level-5 condition: export of all data in an open, documented format.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-developer-docs",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Every workspace, including comments and attachments, exports as JSON that follows the published OpenNotes 1.2 schema."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c12",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "support-window",
+    "justification": "downgraded (superseded): s2 vs s1. The vendor's support page dates Team plan support to 31 March 2030, and a later changelog entry extends it to 30 June 2031. Both are dated and more than 12 months out, so both meet the level-5 condition and the conflict is about the date, not the condition.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-support-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "The Team plan is supported until 31 March 2030."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "quillbase-changelog",
+      "sourceType": "primary",
+      "stance": "qualifies",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Team plan support has been extended to 30 June 2031."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "medium",
+    "value": 5
+   }
+  }
+ }
+]

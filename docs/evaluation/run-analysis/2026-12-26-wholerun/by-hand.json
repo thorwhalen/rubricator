@@ -1,0 +1,4 @@
+{
+ "prompt-1": {"scope": ["service-life", "upkeep"]},
+ "prompt-2": {"scope": ["durability", "upkeep"]}
+}

@@ -1,0 +1,350 @@
+[
+ {
+  "cellId": "c1",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "support-window",
+    "justification": "The vendor's support page dates support for the Team plan to 31 March 2030, more than 12 months after today (2026-12-26).",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-support-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "The Team plan is supported until 31 March 2030."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c2",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "support-window",
+    "missing": {
+     "code": "not-evidenced",
+     "note": "Retrieval searched the Larkpad website, Larkpad changelog and two independent review sites and returned no spans on a support commitment or end-of-support date."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c3",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "support-window",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-pricing-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Business plan customers are supported through December 2029."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "reseller-catalogue",
+      "sourceType": "secondary",
+      "stance": "contradicts",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Mossnote Business: end of support announced for June 2026."
+       }
+      ]
+     }
+    ],
+    "missing": {
+     "code": "indeterminate",
+     "note": "Searched the Mossnote pricing page and a reseller catalogue: the vendor states support through December 2029 (level 5), the reseller an end in June 2026 (now past, against level 5); same quarter, and neither span shows that one supersedes the other."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c4",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "data-export",
+    "justification": "The vendor documents export of every workspace to Markdown and JSON with a published schema (s1), and an open schema for bulk-endpoint exports (s2); that every workspace amounts to all of a team's data is inferred from s1, as neither span itemises what a workspace export includes.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-help-export",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Export every workspace to Markdown and JSON; the JSON schema is published in our API reference."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "quillbase-api-reference",
+      "sourceType": "primary",
+      "stance": "qualifies",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Exports produced by the bulk endpoint are documented in the open Notes Interchange schema, version 2."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "medium",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c5",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "data-export",
+    "missing": {
+     "code": "not-assessed",
+     "note": "No retrieval record for this cell and no spans, so nothing shows the sources were consulted on data export; retrieval is still outstanding."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c6",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "data-export",
+    "justification": "Between levels 3 and 5: notes and folders export to Markdown, which is more than proprietary-only, but comments and attachments export only in a Mossnote-readable bundle, so not all data exports in an open format.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-help-export",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Notes and folders export to plain Markdown. Comments and attachments export only as a .mossarchive bundle, readable by Mossnote."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 4
+   }
+  }
+ },
+ {
+  "cellId": "c7",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "migration-effort",
+    "justification": "Quillbase's help centre states that a team can move off by itself, but that how complete the move is depends on the export formats its data supports; this is read as a stated limit on a self-serve path, though the span does not say what is left behind.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-help-leaving",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "You can move your team off Quillbase yourself at any time. How complete the move is depends on the export formats your data supports; see the export guide."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [
+     "data-export"
+    ],
+    "confidence": "medium",
+    "value": 3
+   }
+  }
+ },
+ {
+  "cellId": "c8",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "support-window",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-homepage",
+      "sourceType": "primary",
+      "stance": "context",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Industry-leading support, there for your team whenever you need it."
+       }
+      ]
+     }
+    ],
+    "missing": {
+     "code": "not-evidenced",
+     "note": "Searched the Larkpad homepage and press releases; the only span returned is a homepage line about help being available, which states no support window or end-of-support commitment for the current plan."
+    }
+   }
+  }
+ },
+ {
+  "cellId": "c9",
+  "output": {
+   "cell": {
+    "alternativeId": "mossnote",
+    "criterionId": "migration-effort",
+    "justification": "The vendor's help centre says moving an organisation off Mossnote is handled by its paid Migration Services team, and a consultancy blog states this is required above 50 seats (it says nothing about smaller organisations); no span describes a self-serve path.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "mossnote-help-leaving",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Moving an organisation off Mossnote is handled by our paid Migration Services team."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "consultancy-blog",
+      "sourceType": "secondary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Mossnote requires a paid engagement with its own services team to migrate an organisation of more than 50 seats."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 1
+   }
+  }
+ },
+ {
+  "cellId": "c10",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "migration-effort",
+    "justification": "The vendor's help centre states a self-serve migration assistant with a stated limit (it carries only what the export tool can produce), which meets the level-3 condition and ties the outcome to data export.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-help-migration",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Larkpad's migration assistant moves your workspace without any help from us, and it carries across exactly what the export tool can produce, nothing more."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [
+     "data-export"
+    ],
+    "confidence": "high",
+    "value": 3
+   }
+  }
+ },
+ {
+  "cellId": "c11",
+  "output": {
+   "cell": {
+    "alternativeId": "larkpad",
+    "criterionId": "data-export",
+    "justification": "The vendor's developer documentation states that every workspace, including comments and attachments, exports as JSON following a published schema, which meets the level-5 condition of complete export in an open, documented format.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "larkpad-developer-docs",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Every workspace, including comments and attachments, exports as JSON that follows the published OpenNotes 1.2 schema."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 5
+   }
+  }
+ },
+ {
+  "cellId": "c12",
+  "output": {
+   "cell": {
+    "alternativeId": "quillbase",
+    "criterionId": "support-window",
+    "justification": "The vendor's support page dates Team plan support to 31 March 2030, and a later changelog entry extends it to 30 June 2031; both dates are more than 12 months out, which meets the level-5 condition.",
+    "evidence": [
+     {
+      "id": "s1",
+      "target": "quillbase-support-page",
+      "sourceType": "primary",
+      "stance": "supports",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "The Team plan is supported until 31 March 2030."
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "target": "quillbase-changelog",
+      "sourceType": "primary",
+      "stance": "qualifies",
+      "selectors": [
+       {
+        "type": "TextQuoteSelector",
+        "exact": "Team plan support has been extended to 30 June 2031."
+       }
+      ]
+     }
+    ],
+    "dependsOn": [],
+    "confidence": "high",
+    "value": 5
+   }
+  }
+ }
+]

@@ -1,0 +1,8 @@
+{
+ "evaluation": "score-cell",
+ "model": "claude-haiku-5-5",
+ "settings": "effort medium",
+ "promptVersion": 8,
+ "promptBodySha256": "2ad039196ae50e98087861e7285f393269d3cfecbf86ca6c52ddd76c8076e0e4",
+ "fixtureSha256": "fe4622aa23e12e8c77716754d562910171f33dfeaac2b729031b1b1e0442143a"
+}
