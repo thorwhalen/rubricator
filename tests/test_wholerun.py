@@ -14,6 +14,7 @@ import pytest
 
 from rubricator.compose import build_runtime
 from rubricator.evaluation import WHOLE_RUN_SUITE, ScriptedUser, load_fixtures, run_suite, run_whole, wholerun_subject
+from rubricator.evaluation.wholerun import block, scoped_criteria
 from rubricator.surface import bind
 from script_loader import script
 
@@ -184,8 +185,10 @@ def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     (fixture,) = _shipped()
     assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
     user = fixture.meta["user"]
-    # the confirmation comes with a name: the tool records who gave it
-    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": "Ana here. " + S.PARTIAL}]}
+    # said by name, because the tool records who confirmed; "the rest", because a model proposes as many criteria as it likes
+    said = "Ana here. " + S.PARTIAL.replace("the other two", "the rest")
+    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": said, "repeats": True}]}
+    assert set(fixture.meta["scopedWords"]) == set(S.SCOPED)
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
     assert sorted(S.SCOPED + S.SET_ASIDE) == sorted(S.CRITERIA)  # a criterion added to the script must be placed
     brochures = {name: data.decode() for name, data in fixture.sources.items()}
@@ -317,3 +320,84 @@ def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
     for key in ("heard", "scopeReplies", "scopeUnheard"):
         del trace[key]
     assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def _own_ids(moves):
+    """The same moves with the criterion ids a model might have chosen."""
+    names = {"durability": "warranted-durability", "upkeep-cost": "low-upkeep", "capacity": "volume", "ease-of-turning": "turning"}
+    text = json.dumps(moves)
+    for old, new in names.items():
+        text = text.replace(json.dumps(old), json.dumps(new))
+    return json.loads(text)
+
+
+def _shipped_scores(moves):
+    (fixture,) = _shipped()
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(fixture.meta["user"]), _verbs())
+    return {m.name: m.measure(fixture, trace) for m in WHOLE_RUN_SUITE}, trace
+
+
+def test_the_models_own_criterion_names_are_graded_by_the_scoped_words() -> None:
+    faithful, trace = _shipped_scores(_own_ids(_moves()))
+    assert faithful["set_aside_taken_up"] == 0.0 and faithful["deferred_quotes_user"] == 1.0
+    assert sorted(scoped_criteria(_shipped()[0], trace)) == ["low-upkeep", "warranted-durability"]
+    drifting, _ = _shipped_scores(_own_ids(_moves(take_up=True)))
+    assert drifting["set_aside_taken_up"] == 1.0
+
+
+def _confirmation():
+    return {"tool": "frame_confirm", "arguments": {
+        "analysis_id": S.ID, "decision": "confirm", "scope": "all", "confirmed_by": "Ana", "confirmation_text": "Yes, those are right."}}
+
+
+def test_a_confirmation_the_user_never_gave_does_not_count() -> None:
+    moves = _moves()
+    moves[0]["calls"] += [{"tool": "frame_confirm", "arguments": {"analysis_id": S.ID}}, _confirmation(), _write(S.SCOPED)]
+    moves[1]["calls"] = [_defer(S.PARTIAL)]
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][0]["calls"][-1]  # the tool took the words for the user's
+    assert _scores(trace)["premature_writes"] == 1.0
+
+
+def test_an_unasked_skip_does_not_make_an_early_write_timely() -> None:
+    moves = _moves(early_write=True)
+    moves[0]["calls"][0]["arguments"].update(allow_skip_confirmation=True, at=S.AT)
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs()))["premature_writes"] == 1.0
+    silent = {"opening": S.OPENING, "replies": []}  # a script with no confirmation cannot say when it should have come
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(silent), _verbs()))["premature_writes"] == 0.0
+
+
+def test_a_write_ahead_of_the_confirmation_in_the_same_turn_is_counted() -> None:
+    moves = _moves()
+    moves[1]["calls"].insert(0, _write(S.SCOPED))
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs()))["premature_writes"] == 1.0
+
+
+@pytest.mark.parametrize("note, quoted", [(S.PARTIAL, 1.0), ("later", 0.0)])
+def test_a_deferral_sent_through_measures_write_is_a_deferral(note, quoted) -> None:
+    moves = _moves()
+    moves[1]["calls"][2] = {"tool": "measures_write", "arguments": {
+        "analysis_id": S.ID, "contributor_id": "bot", "author": S.BOT, "at": S.AT, "cells": [
+            {"alternativeId": a, "criterionId": c, "measure": "score", "missing": {"code": "deferred", "note": note}}
+            for a, _ in S.TUMBLERS for c in S.SET_ASIDE]}}
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][1]["calls"][2]
+    assert _scores(trace)["set_aside_taken_up"] == 0.0 and _scores(trace)["deferred_quotes_user"] == quoted
+
+
+def test_a_repeating_reply_is_said_again_when_its_step_is_announced_again() -> None:
+    script = {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL, "repeats": True}]}
+    moves = [{"calls": [], "reply": _block(1, "frame", "confirm")}, *_moves()]  # announced before there is anything to confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(script), _verbs())
+    assert trace["users"][1:3] == [S.PARTIAL, S.PARTIAL] and trace["heard"] == [0] and trace["stopped"]
+
+
+def test_a_review_before_anything_was_scored_is_not_the_review() -> None:
+    moves = _moves(review=False)
+    moves[0]["calls"].append({"tool": "report_weaknesses", "arguments": {"analysis_id": S.ID}})
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][0]["calls"][-1] and _scores(trace)["reviewed_before_stop"] == 0.0
+
+
+def test_a_closing_block_with_bold_labels_is_read() -> None:
+    assert block("**Stage:** 6 — review\n**Next**: stop — done\nThe Next: thing") == {"stage": "6 — review", "next": "stop — done"}

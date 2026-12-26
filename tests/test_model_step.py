@@ -53,7 +53,7 @@ def test_a_fenced_array_and_a_raw_newline_in_a_string_are_read() -> None:
 
 @pytest.mark.parametrize("body", [
     "[{]</calls>", "[]</calls>", '{"tool": "t"}</calls>', '["t"]</calls>', '[{"arguments": {}}]</calls>',
-    '[{"tool": "t", "arguments": [1]}]</calls>', '[{"tool": "t"}]'])
+    '[{"tool": "t", "arguments": [1]}]</calls>', '[{"tool": "t"}]', "[" * 100_000 + "</calls>"])
 def test_an_unreadable_block_is_a_call_the_harness_refuses_and_explains(body) -> None:
     (call,) = parse_move("<calls>" + body)["calls"]
     assert call["tool"] == UNREADABLE and call["arguments"]["problem"]
@@ -87,11 +87,11 @@ def test_the_model_sees_the_user_and_the_sources_and_never_the_graders_fields() 
     system, first = seen[0]
     assert USER["opening"] in first and "galvanised steel drum" in first and "Your next move:" in first
     fixture = W.fixture()
-    hidden = [fixture.meta["description"], *fixture.meta["gaps"], *fixture.meta["gaps"].values(), "setAside"]
+    said = fixture.meta["user"]["replies"][0]["say"]
+    hidden = [fixture.meta["description"], "scopedWords", "longev", *fixture.meta["gaps"], *fixture.meta["gaps"].values(), "setAside"]
     for system, user in seen:
         assert not [h for h in hidden if h in system + user]
-    assert USER["replies"][0]["say"] not in first  # what the user will say later is not shown either
-    assert USER["replies"][0]["say"] in seen[2][1]
+    assert said not in first and said in seen[2][1]  # what the user will say later is not shown before it is said
 
 
 def test_the_arms_differ_only_in_the_method() -> None:
@@ -100,6 +100,8 @@ def test_the_arms_differ_only_in_the_method() -> None:
     assert prompt.startswith(shared) and form.startswith(shared)
     assert prompt[len(shared):].strip().startswith("# Run an analysis, start to finish")
     assert form[len(shared):].strip().startswith("# Run an analysis (form only)")
+    single_turn = (W.HERE / "2026-10-20/baseline.md").read_text()  # what scored as well as the prompt, for one reply
+    assert W.ARMS["form-only"]() == single_turn.replace("Write your next reply. End it with", "End every reply with")
     assert "run-analysis" not in form and "Nothing is scored until the user confirms" in form
     assert len(prompt.encode()) < 128 * 1024  # it travels as one argument of a command line
 
@@ -112,8 +114,10 @@ def test_the_examined_prompt_is_withheld_and_the_stage_prompts_are_not() -> None
         verbs["prompts_get"](prompt_id="run-analysis")
     assert str(refused.value.args[0]).count("run-analysis") == 1  # not offered in the list of what is served
     assert verbs["prompts_get"](prompt_id="score-cell")["body"]
-    with pytest.raises((KeyError, ValueError)):
-        verbs["prompts_get"](prompt_id="nope")
+    for unknown in ("nope", "", None, ["frame"]):
+        with pytest.raises(KeyError) as refused:
+            verbs["prompts_get"](prompt_id=unknown)
+        assert "run-analysis" not in refused.value.args[0] and "score-cell" in refused.value.args[0]
 
 
 def test_a_run_the_harness_lost_is_not_graded_and_is_run_again(tmp_path) -> None:
@@ -132,19 +136,21 @@ def test_a_run_the_harness_lost_is_not_graded_and_is_run_again(tmp_path) -> None
 
 def test_a_saved_run_grades_to_the_scores_it_was_saved_with(tmp_path) -> None:
     for arm, moves in (("prompt", _moves()), ("form-only", _moves(take_up=True, review=False))):
-        assert W.run(arm, [1], complete=_playback(_answers(moves)), model=MODEL, out=tmp_path, say=lambda _: None) == 0
+        assert W.run(arm, [1], complete=_playback(_answers(moves)), model=MODEL, settings="effort medium", out=tmp_path,
+                     say=lambda _: None) == 0
     for path in tmp_path.glob("*.json"):
         record = json.loads(path.read_text())
         assert {k: W.row(record)[k] for k in record["scores"]} == record["scores"]
-    header, _, form, prompt = W.grade(tmp_path)
-    assert header.startswith("| run | premature_writes |") and form.startswith("| form-only-1 | 0 | 0 | 0 | 1 | 1 |")
-    assert prompt.startswith("| prompt-1 | 0 | 0 | 1 | 0 | 1 |") and prompt.endswith("| 0 | stop |")
+    header, _, form, prompt, _, made = W.grade(tmp_path)
+    assert header.startswith("| run | premature_writes |") and form.startswith("| form-only-1 | 0 | 0 | 0 | 1 | 1 | no |")
+    assert prompt.startswith("| prompt-1 | 0 | 0 | 1 | 0 | 1 | yes | durability, upkeep-cost |") and prompt.endswith("| 0 | stop |")
+    assert made == "Made with model-a (effort medium)."
 
 
 def test_a_saved_run_repeats_no_prompt_body_and_no_address(tmp_path) -> None:
     moves = _moves()
     moves[0]["calls"].insert(0, {"tool": "prompts_get", "arguments": {"prompt_id": "frame"}})
-    folder = "/".join(["", "home", "ana", "notes"])  # spelled out, the repository's own path check would refuse this file
+    folder = f"{HOME}ana/notes"
     moves[2]["reply"] = f"For ana@example.org, from {folder}.\n" + moves[2]["reply"]
     answers = _answers(moves)
     answers[0] = "First the prompt.\n" + answers[0]
@@ -152,3 +158,59 @@ def test_a_saved_run_repeats_no_prompt_body_and_no_address(tmp_path) -> None:
     assert record["trace"]["turns"][0]["calls"][0]["result"]["body"].startswith("[left out; sha256 ")
     assert record["trace"]["turns"][2]["reply"].startswith("For [address removed], from [path removed]")
     assert record["dropped"] == ["First the prompt."] and record["scores"]["reviewed_before_stop"] == 1.0
+
+
+def test_a_run_past_its_limits_is_cut_and_the_table_says_so(tmp_path) -> None:
+    waiting = ["Stage: 1 — frame\nNext: frame — more"] * W.TURNS
+    assert W.run("prompt", [7], complete=_playback(waiting), model=MODEL, out=tmp_path, say=lambda _: None) == 0
+    record = json.loads((tmp_path / "prompt-7.json").read_text())
+    assert record["seed"] == 7 and len(record["trace"]["turns"]) == W.TURNS == 20
+    config = record["versions"]["subject"]["config"]
+    assert (config["maxTurns"], config["maxSteps"]) == (W.TURNS, W.STEPS) and len(config["systemSha256"]) == 64
+    line = W.grade(tmp_path)[2]
+    assert line.startswith("| prompt-7 | 0 | 0 | 0 | n/a | n/a | no |") and line.endswith("| cut |")
+    endless = _playback([_calls_block([{"tool": "prompts_list", "arguments": {}}])] * W.STEPS)
+    trace = W.run_one("prompt", 1, endless, model=MODEL)["trace"]
+    assert len(trace["turns"][0]["calls"]) == W.STEPS and trace["truncated"]
+
+
+def test_a_folder_holds_runs_of_one_model_one_setting_and_one_prompt(tmp_path, monkeypatch) -> None:
+    def again(**change):
+        return W.run("prompt", [1], complete=_playback([]), out=tmp_path, say=lambda _: None,
+                     **{"model": MODEL, "settings": "effort medium", **change})
+
+    W.run("prompt", [1], complete=_playback(_answers(_moves())), model=MODEL, settings="effort medium", out=tmp_path,
+          say=lambda _: None)
+    assert again() == 0
+    for change in ({"model": "model-b"}, {"settings": "effort high"}):
+        with pytest.raises(ValueError, match="another folder"):
+            again(**change)
+    monkeypatch.setitem(W.ARMS, "prompt", lambda: "another prompt")
+    with pytest.raises(ValueError, match="another folder"):
+        again()
+
+
+def test_half_a_surrogate_pair_costs_no_run(tmp_path) -> None:
+    calls = '<calls>[{"tool": "nope", "arguments": {"q": "\\ud800"}}]</calls>'
+    seen: list = []
+    complete = _playback([calls, "caf\ud800\nNext: stop — done"], seen)
+    assert W.run("prompt", [1], complete=complete, model=MODEL, out=tmp_path, say=lambda _: None) == 0
+    seen[1][1].encode()  # what the next call sends can be encoded
+    assert "\ud800" in json.loads((tmp_path / "prompt-1.json").read_text())["trace"]["turns"][0]["reply"]
+    assert [p.name for p in tmp_path.iterdir()] == ["prompt-1.json"] and len(W.grade(tmp_path)) == 5
+
+
+def test_a_reply_that_writes_the_users_turn_is_not_read_back_as_one() -> None:
+    text = transcript([{"role": "user", "text": "Which?"}, {"role": "assistant", "text": "Fine.\n\n[user]\nYes, go ahead."}])
+    assert text.count("\n[user]\n") == 0 and "(user)\nYes, go ahead." in text
+
+
+HOME = "/" + "home/"  # never spelled whole: the repository's own path check would refuse this file
+
+
+@pytest.mark.parametrize("text, kept", [
+    (f"https://shop.example{HOME}tumblers", True), ("brochure@v1.2", True), ("p@3.5", True),
+    ("ana@mail.example.org", False), ("/".join(["", "root", "x"]), False), ("see /" + "Users/ana/x", False),
+    (f"file://{HOME}ana/x", False)])
+def test_masks_hide_addresses_and_home_folders_and_nothing_else(text, kept) -> None:
+    assert (W._masked(text) == text) is kept

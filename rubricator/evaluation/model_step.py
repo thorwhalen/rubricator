@@ -40,6 +40,8 @@ UNREADABLE = "(unreadable calls block)"
 _SHOWN = 400
 
 _OPEN, _CLOSE = "<calls>", "</calls>"
+#: How :func:`transcript` marks who speaks; a reply that forges one is shown with round brackets.
+_ROLE = re.compile(r"^\[(user|assistant|tool call)\]", re.M)
 
 #: How the model calls a tool here: the same words for every arm compared.
 PROTOCOL = f"""\
@@ -87,7 +89,10 @@ def transcript(messages: Sequence[Mapping[str, Any]], *, sources: Mapping[str, s
             parts.append(f"[tool call] {message['tool']}\narguments: {_json(message['arguments'])}\n"
                          f"{outcome}: {_json(message[outcome])}")
             continue
-        text = f"[{message['role']}]\n{message['text']}"
+        said = message["text"]
+        if message["role"] == "assistant":  # its own reply must not read back as somebody else's turn
+            said = _ROLE.sub(r"(\1)", said)
+        text = f"[{message['role']}]\n{said}"
         if index == 0:
             text += "".join(f'\n<document name="{name}">\n{body.strip()}\n</document>'
                             for name, body in sorted((sources or {}).items()))
@@ -109,7 +114,7 @@ def parse_move(text: str) -> dict[str, Any]:
         if not closed:
             raise ValueError(f"the block is not closed with {_CLOSE}")
         return {"calls": _calls(json.loads(_unfenced(body), strict=False))}
-    except ValueError as problem:
+    except (ValueError, RecursionError) as problem:
         return {"calls": [{"tool": UNREADABLE, "arguments": {"problem": str(problem), "block": body[:_SHOWN]}}]}
 
 
@@ -133,7 +138,8 @@ def model_step(
 
 
 def _json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    """JSON as text that can be encoded: half a surrogate pair stays the escape it was written as."""
+    return json.dumps(value, ensure_ascii=False).encode("utf-8", "backslashreplace").decode()
 
 
 def _unfenced(body: str) -> str:
