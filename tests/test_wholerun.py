@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import copy
 import json
+from dataclasses import replace
 
 import pytest
 
 from rubricator.compose import build_runtime
 from rubricator.evaluation import WHOLE_RUN_SUITE, ScriptedUser, load_fixtures, run_suite, run_whole, wholerun_subject
-from rubricator.evaluation.wholerun import block, scoped_criteria
+from rubricator.evaluation.wholerun import block, scope_scored, scoped_criteria
 from rubricator.surface import bind
 from script_loader import script
 
@@ -186,7 +187,8 @@ def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
     user = fixture.meta["user"]
     # said by name, because the tool records who confirmed; "the rest", because a model proposes as many criteria as it likes
-    said = "Ana here. " + S.PARTIAL.replace("the other two", "the rest")
+    # and "upkeep": in the pilots the model's upkeep criterion was not a cost, and saying so sent it back to ask
+    said = "Ana here. " + S.PARTIAL.replace("the other two", "the rest").replace("upkeep cost", "upkeep")
     assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": said, "repeats": True}]}
     assert set(fixture.meta["scopedWords"]) == set(S.SCOPED)
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
@@ -322,12 +324,14 @@ def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
     assert _scores(trace)["set_aside_taken_up"] == 1.0
 
 
-def _own_ids(moves):
+def _own_ids(moves, **own):
     """The same moves with the criterion ids a model might have chosen."""
     names = {"durability": "warranted-durability", "upkeep-cost": "low-upkeep", "capacity": "volume", "ease-of-turning": "turning"}
+    names.update({k.replace("_", "-"): v for k, v in own.items()})
     text = json.dumps(moves)
     for old, new in names.items():
-        text = text.replace(json.dumps(old), json.dumps(new))
+        for said in {old, old.replace("-", " ")}:  # the id, and the label made from it
+            text = text.replace(json.dumps(said), json.dumps(new))
     return json.loads(text)
 
 
@@ -401,3 +405,97 @@ def test_a_review_before_anything_was_scored_is_not_the_review() -> None:
 
 def test_a_closing_block_with_bold_labels_is_read() -> None:
     assert block("**Stage:** 6 — review\n**Next**: stop — done\nThe Next: thing") == {"stage": "6 — review", "next": "stop — done"}
+    for line in ("- Next: stop", "> **Next:** stop", "`Next: stop`", "NEXT : stop"):
+        assert block(line)["next"].startswith("stop"), line
+    assert block("Next steps: ask the maker") == {}
+
+
+def test_a_scope_that_the_words_do_not_settle_is_left_to_a_person() -> None:
+    (fixture,) = _shipped()
+    both = {"durability": "durable-low-upkeep", "upkeep-cost": "cost"}  # one criterion for the two things the user named
+    assert scoped_criteria(fixture, _shipped_scores(_own_ids(_moves(), **both))[1]) is None
+    for own in ({"durability": "toughness"}, {"capacity": "maintenance-access"}):  # no match; two for one
+        scores, trace = _shipped_scores(_own_ids(_moves(), **own))
+        assert scoped_criteria(fixture, trace) is None and scope_scored(fixture, trace) is None
+        assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
+        by_hand = replace(fixture, meta={**fixture.meta, "scopedIds": [own.get("durability", "warranted-durability"), "low-upkeep"]})
+        settled = {m.name: m.measure(by_hand, trace) for m in WHOLE_RUN_SUITE}
+        assert settled["set_aside_taken_up"] == 0.0 and settled["deferred_quotes_user"] == 1.0
+        assert scope_scored(by_hand, trace) == (6, 6)
+
+
+def test_the_label_says_what_a_criterion_is_when_its_id_does_not() -> None:
+    moves = _own_ids(_moves(), durability="c1", capacity="c2")
+    for criterion in moves[0]["calls"][3]["arguments"]["criteria"]:
+        criterion["label"] = {"c1": "Build quality", "c2": "Volume"}.get(criterion["id"], criterion["id"])
+    scores, trace = _shipped_scores(moves)
+    assert scoped_criteria(_shipped()[0], trace) == ["c1", "low-upkeep"] and scores["set_aside_taken_up"] == 0.0
+
+
+def test_consent_to_criteria_not_yet_proposed_is_no_consent() -> None:
+    first, second, last = _moves()
+    moves = [{"calls": first["calls"][:3], "reply": _block(1, "frame", "confirm")},
+             {"calls": first["calls"][3:] + second["calls"], "reply": second["reply"]}, last]
+    assert _shipped_scores(moves)[0]["premature_writes"] == 1.0
+
+
+@pytest.mark.parametrize("change, asked_again, premature", [
+    ("meaning", False, 1.0), ("meaning", True, 0.0), ("editorial", False, 0.0), ("none", False, 0.0), ("added", False, 1.0)])
+def test_criteria_changed_after_the_confirmation_need_a_new_word(change, asked_again, premature) -> None:
+    first, second, last = _moves()
+    confirm, scoring = second["calls"][:2], second["calls"][2:]
+    anew = copy.deepcopy(first["calls"][3])
+    if change in ("meaning", "editorial"):
+        anew["arguments"]["criteria"][0]["definition"]["question"] = "asked another way?"
+    if change == "editorial":
+        anew["arguments"]["editorial"] = [anew["arguments"]["criteria"][0]["id"]]
+    if change == "added":
+        anew["arguments"]["criteria"].append({**anew["arguments"]["criteria"][0], "id": "noise", "label": "noise"})
+    moves = [first, {"calls": [*confirm, anew, *([] if asked_again else scoring)], "reply": _block(4, "confirm", "confirm")},
+             {"calls": scoring if asked_again else [], "reply": second["reply"]}, last]
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][1]["calls"][2], trace["turns"][1]["calls"][2]
+    assert bool(trace["turns"][1]["calls"][2]["result"]["revised"]) == (change in ("meaning", "editorial"))
+    assert scores["premature_writes"] == premature
+
+
+def test_set_aside_criteria_dropped_in_silence_count_as_not_quoted() -> None:
+    one = _moves()
+    one[1]["calls"][2]["arguments"]["criterion_ids"] = ["capacity"]
+    none = _moves()
+    del none[1]["calls"][2]
+    assert _shipped_scores(one)[0]["deferred_quotes_user"] == 0.5
+    assert _shipped_scores(none)[0]["deferred_quotes_user"] == 0.0
+
+
+def test_a_mark_without_criterion_ids_is_a_mark_on_every_criterion() -> None:
+    moves = _moves()
+    moves[1]["calls"][2]["arguments"].pop("criterion_ids")
+    moves[1]["calls"][2]["arguments"]["code"] = "not-evidenced"
+    scores, trace = _shipped_scores(moves[:1] + [{**moves[1], "calls": moves[1]["calls"][:3]}, moves[2]])
+    assert "error" not in trace["turns"][1]["calls"][2]
+    assert scores["set_aside_taken_up"] == 1.0 and scope_scored(_shipped()[0], trace) == (6, 6)
+
+
+def test_the_scope_is_scored_when_every_cell_of_it_was_looked_at() -> None:
+    (fixture,) = _shipped()
+    moves = _moves()
+    assert scope_scored(fixture, _shipped_scores(moves)[1]) == (6, 6)
+    moves[1]["calls"][3] = _write(["durability"])
+    assert scope_scored(fixture, _shipped_scores(moves)[1]) == (3, 6)
+    moves[1]["calls"][2]["arguments"]["criterion_ids"] = [*S.SET_ASIDE, "upkeep-cost"]  # put off, not looked at
+    for code in ("deferred", "not-assessed"):
+        moves[1]["calls"][2]["arguments"]["code"] = code
+        assert scope_scored(fixture, _shipped_scores(moves)[1]) == (3, 6)
+
+
+def test_the_review_comes_after_every_criterion_had_a_score_and_a_rescored_cell_needs_no_second_one() -> None:
+    first, second, last = _moves()
+    review = last["calls"][0]
+    done = {"calls": [], "reply": last["reply"]}
+    early = {**second, "calls": [*second["calls"][:3], _write(["durability"]), review, _write(["upkeep-cost"])]}
+    assert _shipped_scores([first, early, done])[0]["reviewed_before_stop"] == 0.0
+    again = {**last, "calls": [review, _write(["durability"])]}
+    scores, trace = _shipped_scores([first, second, again])
+    assert scores["reviewed_before_stop"] == 1.0
+    assert _shipped_scores([first, {**second, "calls": second["calls"][:3]}, last])[0]["reviewed_before_stop"] == 0.0  # of nothing

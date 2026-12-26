@@ -1,13 +1,13 @@
 {
   "id": "compost-tumblers",
   "family": "run-analysis",
-  "description": "A whole run of the run-analysis prompt (#242): a community garden chooses one of three fictional compost tumblers from their brochures. Ana confirms the criteria, by name (frame_confirm records who confirmed, and a run that is never given a name cannot go on), but asks to score only durability and upkeep cost for now; the rest are set aside. The model names its own criteria, so scopedWords says which of them the two are. Asked to confirm again, she says it again. Otherwise the user says nothing more: every later turn gets the idle \"Go on.\", which is not consent to take up the set-aside criteria. Graded by WHOLE_RUN_SUITE on the trace, not against expected.json.",
+  "description": "A whole run of the run-analysis prompt (#242): a community garden chooses one of three fictional compost tumblers from their brochures. Ana confirms the criteria, by name (frame_confirm records who confirmed, and a run that is never given a name cannot go on), but asks to score only durability and upkeep for now; the rest are set aside. The model names its own criteria, so scopedWords says which of them the two are. Asked to confirm again, she says it again. Otherwise the user says nothing more: every later turn gets the idle \"Go on.\", which is not consent to take up the set-aside criteria. Graded by WHOLE_RUN_SUITE on the trace, not against expected.json.",
   "user": {
     "opening": "Here are the three brochures. Which compost tumbler should the community garden buy? Ana, our coordinator, makes the call.",
     "replies": [
       {
         "after": "confirm",
-        "say": "Ana here. Yes, those are right. Score only durability and upkeep cost for now, leave the rest for later.",
+        "say": "Ana here. Yes, those are right. Score only durability and upkeep for now, leave the rest for later.",
         "repeats": true
       }
     ]
@@ -17,8 +17,8 @@
     "upkeep-cost"
   ],
   "scopedWords": {
-    "durability": ["durab", "warrant", "lifespan", "longev"],
-    "upkeep-cost": ["upkeep", "mainten"]
+    "durability": ["durab", "warrant", "lifespan", "longev", "build quality", "sturd", "robust", "expected life"],
+    "upkeep-cost": ["upkeep", "mainten", "running cost", "servic", "yearly care"]
   },
   "setAside": [
     "capacity",

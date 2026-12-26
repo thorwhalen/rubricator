@@ -41,7 +41,7 @@ _SHOWN = 400
 
 _OPEN, _CLOSE = "<calls>", "</calls>"
 #: How :func:`transcript` marks who speaks; a reply that forges one is shown with round brackets.
-_ROLE = re.compile(r"^\[(user|assistant|tool call)\]", re.M)
+_ROLE = re.compile(r"^(\W*)\[(user|assistant|tool call)\]", re.M | re.I)
 
 #: How the model calls a tool here: the same words for every arm compared.
 PROTOCOL = f"""\
@@ -91,13 +91,14 @@ def transcript(messages: Sequence[Mapping[str, Any]], *, sources: Mapping[str, s
             continue
         said = message["text"]
         if message["role"] == "assistant":  # its own reply must not read back as somebody else's turn
-            said = _ROLE.sub(r"(\1)", said)
+            said = _ROLE.sub(r"\1(\2)", said)
         text = f"[{message['role']}]\n{said}"
         if index == 0:
             text += "".join(f'\n<document name="{name}">\n{body.strip()}\n</document>'
                             for name, body in sorted((sources or {}).items()))
         parts.append(text)
-    return "\n\n".join(parts)
+    # half a surrogate pair, which no client can send, becomes its escape
+    return "\n\n".join(parts).encode("utf-8", "backslashreplace").decode()
 
 
 def parse_move(text: str) -> dict[str, Any]:
@@ -138,8 +139,7 @@ def model_step(
 
 
 def _json(value: Any) -> str:
-    """JSON as text that can be encoded: half a surrogate pair stays the escape it was written as."""
-    return json.dumps(value, ensure_ascii=False).encode("utf-8", "backslashreplace").decode()
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _unfenced(body: str) -> str:

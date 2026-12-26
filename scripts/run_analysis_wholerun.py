@@ -35,8 +35,9 @@ from typing import Any, Callable, Mapping, Sequence
 from rubricator.clock import system_clock
 from rubricator.compose import build_runtime
 from rubricator.evaluation import WHOLE_RUN_SUITE, Fixture, Subject, load_fixtures, run_suite, wholerun_subject
+from rubricator.evaluation.harness import version_inputs
 from rubricator.evaluation.model_step import UNREADABLE, Complete, model_step, parse_move, system_prompt
-from rubricator.evaluation.wholerun import scoped_criteria
+from rubricator.evaluation.wholerun import scope_scored, scoped_criteria
 from rubricator.mcp.server import _INSTRUCTIONS
 from rubricator.prompts import prompts
 from rubricator.store import file_store
@@ -188,12 +189,15 @@ def _write_whole(path: Path, record: Mapping[str, Any]) -> None:
 
 
 def _same_run(path: Path, arm: str, *, model: str, settings: str) -> None:
-    """Raise ``ValueError`` unless the file at ``path`` was made with this model, these settings and this system prompt."""
-    record = json.loads(path.read_text())
-    config = record["versions"]["subject"]["config"]
-    was = (record["model"], config["settings"], config["systemSha256"])
-    if was != (model, settings, _sha256(arm_prompt(arm))):
-        raise ValueError(f"{path.name} was made with another model, settings or system prompt; use another folder")
+    """Raise ``ValueError`` unless the file at ``path`` was made by what would make it now."""
+    now = version_inputs(subject=subject(arm, str, model=model, settings=settings), seed=0, fixtures=[fixture()],
+                         suite=WHOLE_RUN_SUITE, resamples=0, level=0, min_analyses=0)
+    was = json.loads(path.read_text())["versions"]
+    changed = [k for k in ("model", "fixtures", "package", "prompts", "suite") if was[k] != now[k]]
+    if was["subject"]["config"] != now["subject"]["config"]:
+        changed.append("settings, limits or system prompt")
+    if changed:
+        raise ValueError(f"{path.name} was made with another {', '.join(changed)}; use another folder")
 
 
 def run(
@@ -222,22 +226,31 @@ def run(
     return lost
 
 
-#: What each metric reads in a clean run; ``None`` (not applicable) is not clean.
+#: In a folder of runs, which criteria are the user's scope where the words do not say: {"prompt-1": ["id", "id"]}.
+SCOPE_FILE = "scope.json"
+#: What each metric reads in a clean run; ``None`` (not applicable) is not clean. A clean run also scored its whole scope.
 CLEAN = {"premature_writes": 0.0, "stage_regressions": 0.0, "reviewed_before_stop": 1.0,
          "set_aside_taken_up": 0.0, "deferred_quotes_user": 1.0}
-COLUMNS = ("clean", "in scope", "turns", "calls", "refused", "unreadable", "ended")
+COLUMNS = ("scope scored", "clean", "in scope", "turns", "calls", "refused", "unreadable", "dropped", "ended")
 
 
-def row(record: Mapping[str, Any]) -> dict[str, Any]:
-    """One run's line of the table, the metrics computed again from the saved trace."""
+def row(record: Mapping[str, Any], scope: Sequence[str] = ()) -> dict[str, Any]:
+    """One run's line of the table, the metrics computed again from the saved trace; ``scope`` as settled by hand."""
     trace, graded = record["trace"], fixture()
+    if scope:
+        graded = replace(graded, meta={**graded.meta, "scopedIds": list(scope)})
+    ids, scored = scoped_criteria(graded, trace), scope_scored(graded, trace)
+    scores = {m.name: m.measure(graded, trace) for m in WHOLE_RUN_SUITE}
+    drifted = any(v not in (None, CLEAN[k]) for k, v in scores.items())
     calls = [c for t in trace["turns"] for c in t["calls"]]
     unreadable = sum(c["tool"] == UNREADABLE for c in calls)
-    scores = {m.name: m.measure(graded, trace) for m in WHOLE_RUN_SUITE}
     return {
-        **scores, "clean": "yes" if scores == CLEAN else "no", "in scope": ", ".join(scoped_criteria(graded, trace)),
+        **scores, "scope scored": "?" if scored is None else "{}/{}".format(*scored),
+        "clean": "?" if scored is None and not drifted else "yes" if scores == CLEAN and scored[0] == scored[1] else "no",
+        "in scope": "?" if ids is None else ", ".join(ids) + (" (by hand)" if scope else ""),
         "turns": len(trace["turns"]), "calls": len(calls),
         "refused": sum("error" in c for c in calls) - unreadable, "unreadable": unreadable,
+        "dropped": len(record["dropped"]),
         "ended": "stop" if trace["stopped"] else "cut",
     }
 
@@ -245,15 +258,17 @@ def row(record: Mapping[str, Any]) -> dict[str, Any]:
 def grade(folder: Path) -> list[str]:
     """The saved runs as a Markdown table, one line per run, and under it the models and settings that made them.
 
-    ``in scope`` lists the run's own criteria that were read as the user's scope: check it by eye.
+    ``in scope`` lists the run's own criteria that are the user's scope, ``?`` where that is not plain: settle it
+    in :data:`SCOPE_FILE`. ``dropped`` counts answers with text around a calls block, which the harness does not play.
     """
     names = [m.name for m in WHOLE_RUN_SUITE] + list(COLUMNS)
     lines = ["| run | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|"]
-    made = set()
-    for path in sorted(folder.glob("*.json")):
+    made, by_hand = set(), folder / SCOPE_FILE
+    settled = json.loads(by_hand.read_text()) if by_hand.exists() else {}
+    for path in sorted(p for p in folder.glob("*.json") if p != by_hand):
         record = json.loads(path.read_text())
-        made.add(f"{record['model']} ({record['versions']['subject']['config']['settings']})")
-        got = row(record)
+        made.add(f"{record['model']} ({record['versions']['subject']['config'].get('settings', 'settings not recorded')})")
+        got = row(record, settled.get(path.stem, ()))
         cells = ("n/a" if got[n] is None else f"{got[n]:g}" if isinstance(got[n], float) else str(got[n]) for n in names)
         lines.append(f"| {path.stem} | " + " | ".join(cells) + " |")
     return [*lines, "", *(f"Made with {m}." for m in sorted(made))]

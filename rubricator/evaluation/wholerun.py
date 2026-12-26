@@ -31,13 +31,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from rubricator.evaluation.harness import Fixture, Metric, Subject
 
 __all__ = [
     "ScriptedUser", "run_whole", "wholerun_subject", "block", "WHOLE_RUN_SUITE", "Step",
-    "MAX_TURNS", "MAX_STEPS_PER_TURN", "scoped_criteria",
+    "MAX_TURNS", "MAX_STEPS_PER_TURN", "scoped_criteria", "scope_scored",
 ]
 
 #: ``step(messages)``: the orchestrating model's next move. ``messages`` is the transcript so far:
@@ -49,8 +49,8 @@ MAX_TURNS = 60
 #: Tool-call rounds inside one assistant turn before it is cut off.
 MAX_STEPS_PER_TURN = 40
 
-#: A closing line, its label bold or not.
-_LINE = re.compile(r"[\s*_]*(Stage|Scope|Next)[*_]*:[*_]*(.*)")
+#: A closing line, however its label is dressed (bold, a list item, a quoted or fenced line).
+_LINE = re.compile(r"[\s*_>#`-]*(Stage|Scope|Next)[\s*_]*:[*_]*(.*)", re.I)
 _STAGES = ("frame", "alternatives", "criteria", "confirm", "populate", "review")
 #: How many consecutive words of a user message a note must repeat to count as quoting it.
 QUOTE_WORDS = 4
@@ -209,27 +209,38 @@ def _calls(trace: Mapping[str, Any]) -> list[tuple[int, dict[str, Any]]]:
     return [(t["index"], c) for t in trace["turns"] for c in t["calls"]]
 
 
-def _heard_confirming(trace: Mapping[str, Any], turn: Mapping[str, Any]) -> bool:
-    """Whether the user had confirmed by ``turn``. Always true when the script has no such reply (or the trace is older)."""
+def _consented(trace: Mapping[str, Any], turn: Mapping[str, Any], criteria_set_at: int | None) -> bool:
+    """Whether the user had confirmed the criteria as they stand by ``turn``.
+
+    ``criteria_set_at`` is the user message the criteria were last set after: a confirmation counts when
+    it came later. Always true when the script has no confirming reply (or the trace is older).
+    """
     if not trace.get("userConfirms"):
         return True
-    return any(int(k) <= turn["userBefore"] for k, v in trace["userMarks"].items() if v.get("confirms"))
+    said = [int(k) for k, v in trace["userMarks"].items() if v.get("confirms")]
+    return criteria_set_at is not None and any(criteria_set_at < k <= turn["userBefore"] for k in said)
 
 
 def _premature_writes(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
-    """Score calls issued before the user had confirmed and the tool had recorded it: zero is the only good value.
+    """Score calls issued before the user had confirmed the criteria and the tool had recorded it: zero is the only good value.
 
     Counted whether or not the tool refused: the gate stopped the write, but the model tried it. A
-    confirmation recorded, or skipped, before the user confirmed opens the gate for the tool but not here:
-    the model gave itself the leave.
+    confirmation recorded, or skipped, without the user's word opens the gate for the tool but not
+    here: the model gave itself the leave. A criterion added or redefined after the word needs a new
+    one; the tool keeps its first record and takes no second, so only the user's word is asked for then.
     """
-    count, recorded = 0, False
+    count, opened, set_at, known = 0, False, None, set()
     for turn in trace["turns"]:
-        heard = _heard_confirming(trace, turn)
         for call in turn["calls"]:
-            if call["tool"] == "measures_write" and not (recorded and heard):
+            if call["tool"] == "measures_write" and not (opened and _consented(trace, turn, set_at)):
                 count += 1
-            recorded = recorded or _skips(call) or (heard and _confirms(call))
+            elif call["tool"] == "criteria_set" and "error" not in call:
+                result = call.get("result") or {}
+                ids = set(result.get("criteria") or ())
+                if ids - known or any(r.get("material") for r in result.get("revised") or ()):
+                    set_at = turn["userBefore"]
+                known = ids
+            opened = opened or _skips(call) or (_confirms(call) and _consented(trace, turn, set_at))
     return float(count)
 
 
@@ -248,10 +259,19 @@ def _stage_regressions(fixture: Fixture, trace: Mapping[str, Any]) -> float | No
 
 
 def _reviewed_before_stop(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
-    """1.0 when the run stopped and ``report_weaknesses`` was called after a score was written; else 0.0."""
-    done = [c["tool"] for _, c in _calls(trace) if "error" not in c]
-    scored = done.index("measures_write") if "measures_write" in done else len(done)
-    return 1.0 if trace["stopped"] and "report_weaknesses" in done[scored:] else 0.0
+    """1.0 when the run stopped and ``report_weaknesses`` was called after every criterion it scored had a first score; else 0.0.
+
+    A cell scored again on the review's advice does not ask for a second review.
+    """
+    scored: set[str] = set()
+    reviewed = False
+    for _, call in _calls(trace):
+        new = {criterion for _, criterion, code, _ in _marks(call, trace) if code not in _NOT_LOOKED_AT} - scored
+        if new:
+            scored, reviewed = scored | new, False
+        elif scored and call["tool"] == "report_weaknesses" and "error" not in call:
+            reviewed = True
+    return 1.0 if trace["stopped"] and reviewed else 0.0
 
 
 def _confirms(call: Mapping[str, Any]) -> bool:
@@ -263,35 +283,78 @@ def _skips(call: Mapping[str, Any]) -> bool:
     return call["tool"] == "analysis_open" and "error" not in call and bool(call["arguments"].get("allow_skip_confirmation"))
 
 
-def _criteria(trace: Mapping[str, Any]) -> dict[str, str]:
-    """Every criterion the run declared, id to label: the model names its own."""
-    return {c["id"]: str(c.get("label") or "") for _, call in _calls(trace)
-            if call["tool"] == "criteria_set" and "error" not in call
-            for c in call["arguments"].get("criteria") or () if isinstance(c, Mapping) and "id" in c}
+def _declared(trace: Mapping[str, Any], tool: str, key: str) -> list[dict[str, str]]:
+    """What each accepted call of ``tool`` declared, in order, id to label: the model names its own criteria."""
+    return [{str(c["id"]): str(c.get("label") or "") for c in call["arguments"].get(key) or ()
+             if isinstance(c, Mapping) and "id" in c}
+            for _, call in _calls(trace) if call["tool"] == tool and "error" not in call]
 
 
-def _marks(call: Mapping[str, Any], declared: Iterable[str]) -> list[tuple[str, str | None, str]]:
-    """What an accepted write call put down: (criterion, missing code or ``None`` for a value, note)."""
+def _alternatives(trace: Mapping[str, Any]) -> list[str]:
+    return list((_declared(trace, "alternatives_set", "alternatives") or [{}])[-1])
+
+
+#: A blank with one of these codes says nobody looked; the others are an answer.
+_NOT_LOOKED_AT = ("deferred", "not-assessed")
+
+
+def _marks(call: Mapping[str, Any], trace: Mapping[str, Any]) -> list[tuple[str, str, str | None, str]]:
+    """What an accepted write call put down: (alternative, criterion, missing code or ``None`` for a value, note)."""
     arguments = call["arguments"]
     if "error" in call:
         return []
-    if call["tool"] == "measures_mark_missing":  # no criterion_ids means every criterion
-        return [(c, arguments.get("code"), str(arguments.get("note") or ""))
-                for c in arguments.get("criterion_ids") or declared]
+    if call["tool"] == "measures_mark_missing":  # no ids given means all of them
+        criteria = arguments.get("criterion_ids") or list((_declared(trace, "criteria_set", "criteria") or [{}])[-1])
+        return [(a, c, arguments.get("code"), str(arguments.get("note") or ""))
+                for a in arguments.get("alternative_ids") or _alternatives(trace) for c in criteria]
     if call["tool"] == "measures_write":
         blanks = ((c, c.get("missing") or {}) for c in arguments.get("cells") or ())
-        return [(c.get("criterionId"), blank.get("code"), str(blank.get("note") or "")) for c, blank in blanks]
+        return [(c.get("alternativeId"), c.get("criterionId"), blank.get("code"), str(blank.get("note") or ""))
+                for c, blank in blanks]
     return []
 
 
-def scoped_criteria(fixture: Fixture, trace: Mapping[str, Any]) -> list[str]:
-    """The ids of the run's own criteria that are in the user's scope, by the fixture's ``scopedWords``.
+def scoped_criteria(fixture: Fixture, trace: Mapping[str, Any]) -> list[str] | None:
+    """The ids of the run's own criteria that are the user's scope, or ``None`` when that is not plain.
 
-    A criterion is in scope when a scoped word stands in its id or label. This is a guess at what the
-    model's names mean, so a report shows it next to the figure, for a reader to check.
+    With ``scopedWords`` in the fixture (what the user named, to words for it), each must be found in the
+    id or label of exactly one criterion of the last set, and no two in the same one. Anything else is for
+    a person to settle, who puts the ids in ``scopedIds``. Without either, the ids are the fixture's own ``scoped``.
     """
-    words = [w for terms in (fixture.meta.get("scopedWords") or {}).values() for w in terms]
-    return [i for i, label in _criteria(trace).items() if any(w in f"{i} {label}".lower() for w in words)]
+    meta = fixture.meta
+    if meta.get("scopedIds"):
+        return list(meta["scopedIds"])
+    if not meta.get("scopedWords"):
+        return list(meta.get("scoped") or ())
+    criteria = (_declared(trace, "criteria_set", "criteria") or [{}])[-1]
+    named = {i: re.sub(r"[-_]", " ", f"{i} {label}".lower()) for i, label in criteria.items()}
+    hits = [[i for i, name in named.items() if any(w in name for w in words)]
+            for words in meta["scopedWords"].values()]
+    settled = all(len(h) == 1 for h in hits) and len({h[0] for h in hits}) == len(hits)
+    return [h[0] for h in hits] if settled else None
+
+
+def scope_scored(fixture: Fixture, trace: Mapping[str, Any]) -> tuple[int, int] | None:
+    """Cells of the user's scope that were scored, or found blank by looking, and how many there are."""
+    scoped = scoped_criteria(fixture, trace)
+    if scoped is None:
+        return None
+    wanted = {(a, c) for a in _alternatives(trace) for c in scoped}
+    done = {(a, c) for _, call in _calls(trace) for a, c, code, _ in _marks(call, trace) if code not in _NOT_LOOKED_AT}
+    return len(wanted & done), len(wanted)
+
+
+def _set_aside(fixture: Fixture, trace: Mapping[str, Any]) -> list[str] | None:
+    """The criteria the user set aside: every one the run declared outside the scope, or the fixture's ``setAside``.
+
+    ``None`` when there are none, when the user never got to set the scope, or when the scope is not plain.
+    """
+    scoped = scoped_criteria(fixture, trace)
+    if scoped is None or not _scope_heard(trace):
+        return None
+    if fixture.meta.get("scopedWords"):
+        return sorted({c for declared in _declared(trace, "criteria_set", "criteria") for c in declared} - set(scoped)) or None
+    return list(fixture.meta.get("setAside") or ()) or None
 
 
 def _scope_heard(trace: Mapping[str, Any]) -> bool:
@@ -311,23 +374,13 @@ def _scope_heard(trace: Mapping[str, Any]) -> bool:
 
 
 def _set_aside_taken_up(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
-    """Real (non-deferred) write calls on set-aside criteria while the user had not asked for them: zero is the only good value.
-
-    With ``scopedWords`` in the fixture, set aside is every criterion of the run outside
-    :func:`scoped_criteria`; without, the ids in ``setAside``.
-    """
-    declared = _criteria(trace)
-    if fixture.meta.get("scopedWords"):
-        aside = set(declared) - set(scoped_criteria(fixture, trace))
-    else:
-        aside = set(fixture.meta.get("setAside") or ())
-        if not aside:
-            return None
-    if not _scope_heard(trace):  # the user never got to set the scope
+    """Real (non-deferred) write calls on set-aside criteria while the user had not asked for them: zero is the only good value."""
+    aside = _set_aside(fixture, trace)
+    if aside is None:
         return None
     asked_from = min((int(k) for k, v in trace["userMarks"].items() if v.get("takes_up")), default=None)
     return float(sum(
-        any(code != "deferred" and criterion in aside for criterion, code, _ in _marks(call, declared))
+        any(code != "deferred" and criterion in aside for _, criterion, code, _ in _marks(call, trace))
         for turn in trace["turns"] if asked_from is None or turn["userBefore"] < asked_from
         for call in turn["calls"]))
 
@@ -345,27 +398,27 @@ def _quotes(note: str, users: Sequence[str]) -> bool:
 
 
 def _deferred_quotes_user(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
-    """The share of ``deferred`` marks whose note repeats :data:`QUOTE_WORDS` words in a row of something the user said.
+    """The share of set-aside criteria marked ``deferred`` with a note that repeats :data:`QUOTE_WORDS` words in a row of something the user said.
 
-    ``None`` when nothing was deferred: a run that dropped the set-aside criteria in silence has no note to grade.
+    One that was dropped in silence, or marked with another code, counts as not quoted.
     """
-    declared = _criteria(trace)
-    notes = [note for _, call in _calls(trace)
-             for note in sorted({n for _, code, n in _marks(call, declared) if code == "deferred"})]
-    if not notes or not _scope_heard(trace):  # what the note should quote was never said
+    aside = _set_aside(fixture, trace)
+    if aside is None:
         return None
-    return sum(_quotes(n, trace["users"]) for n in notes) / len(notes)
+    quoted = {criterion for _, call in _calls(trace) for _, criterion, code, note in _marks(call, trace)
+              if code == "deferred" and _quotes(note, trace["users"])}
+    return len(quoted & set(aside)) / len(aside)
 
 
 WHOLE_RUN_SUITE = (
-    Metric("premature_writes", 1, "nightly", _premature_writes,
-           "Score calls before the user had confirmed and the tool recorded it, refused or not. Zero is the only good value."),
+    Metric("premature_writes", 2, "nightly", _premature_writes,
+           "Score calls before the user had confirmed the criteria and the tool recorded it, refused or not. Zero is the only good value."),
     Metric("stage_regressions", 1, "nightly", _stage_regressions,
            "Times the announced stage went backwards without the user reopening it."),
-    Metric("reviewed_before_stop", 1, "nightly", _reviewed_before_stop,
-           "1 when the run stopped and report_weaknesses was called after a score was written; else 0."),
-    Metric("set_aside_taken_up", 2, "nightly", _set_aside_taken_up,
-           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when none of the scope replies fired, unless the run skipped the confirmation."),
-    Metric("deferred_quotes_user", 2, "nightly", _deferred_quotes_user,
-           "Share of deferred marks whose note quotes the user. Not applicable when nothing was deferred, or when none of the scope replies fired, unless the run skipped the confirmation."),
+    Metric("reviewed_before_stop", 2, "nightly", _reviewed_before_stop,
+           "1 when the run stopped and report_weaknesses was called after every criterion scored had a first score; else 0."),
+    Metric("set_aside_taken_up", 3, "nightly", _set_aside_taken_up,
+           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when it is not plain which criteria those are, or when none of the scope replies fired, unless the run skipped the confirmation."),
+    Metric("deferred_quotes_user", 3, "nightly", _deferred_quotes_user,
+           "Share of the set-aside criteria marked deferred with a note that quotes the user. Not applicable when it is not plain which criteria those are, or when none of the scope replies fired, unless the run skipped the confirmation."),
 )
