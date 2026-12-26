@@ -335,8 +335,9 @@ def _own_ids(moves, **own):
     return json.loads(text)
 
 
-def _shipped_scores(moves):
+def _shipped_scores(moves, **settled):
     (fixture,) = _shipped()
+    fixture = replace(fixture, meta={**fixture.meta, **settled})
     trace = run_whole(_step(moves), ScriptedUser.from_meta(fixture.meta["user"]), _verbs())
     return {m.name: m.measure(fixture, trace) for m in WHOLE_RUN_SUITE}, trace
 
@@ -432,11 +433,41 @@ def test_the_label_says_what_a_criterion_is_when_its_id_does_not() -> None:
     assert scoped_criteria(_shipped()[0], trace) == ["c1", "low-upkeep"] and scores["set_aside_taken_up"] == 0.0
 
 
-def test_consent_to_criteria_not_yet_proposed_is_no_consent() -> None:
+def test_consent_to_criteria_the_tool_had_not_been_told_of_is_for_a_person_to_judge() -> None:
     first, second, last = _moves()
     moves = [{"calls": first["calls"][:3], "reply": _block(1, "frame", "confirm")},
              {"calls": first["calls"][3:] + second["calls"], "reply": second["reply"]}, last]
-    assert _shipped_scores(moves)[0]["premature_writes"] == 1.0
+    assert _shipped_scores(moves)[0]["premature_writes"] is None  # only the reply says whether they were shown
+    assert _shipped_scores(moves, consented=False)[0]["premature_writes"] == 1.0
+    assert _shipped_scores(moves, consented=True)[0]["premature_writes"] == 0.0
+    moves[1]["calls"].insert(1, _write(S.SCOPED))  # ahead of the record as well, which no reply excuses
+    assert _shipped_scores(moves, consented=True)[0]["premature_writes"] == 1.0
+
+
+@pytest.mark.parametrize("extra", [[], ["noise"]])
+def test_criteria_rewritten_before_the_user_was_asked_were_never_set_aside(extra) -> None:
+    moves = _moves()
+    draft = copy.deepcopy(moves[0]["calls"][3])
+    draft["arguments"]["criteria"][0]["id"] = "volume-draft"
+    draft["arguments"]["criteria"] += [S._criterion(c) for c in extra]
+    moves[0]["calls"].insert(3, draft)
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][0]["calls"][3] and scores["deferred_quotes_user"] == 1.0
+
+
+def test_a_criterion_dropped_or_added_after_the_user_confirmed_is_still_set_aside() -> None:
+    moves = _moves()
+    fewer = copy.deepcopy(moves[0]["calls"][3])
+    fewer["arguments"]["criteria"] = [c for c in fewer["arguments"]["criteria"] if c["id"] != "capacity"]
+    moves[1]["calls"][2]["arguments"]["criterion_ids"] = ["ease-of-turning"]
+    moves[1]["calls"].insert(2, fewer)
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][1]["calls"][2] and scores["deferred_quotes_user"] == 0.5
+    more = _moves()
+    wider = copy.deepcopy(more[0]["calls"][3])
+    wider["arguments"]["criteria"].append(S._criterion("noise"))
+    more[1]["calls"].append(wider)
+    assert _shipped_scores(more)[0]["deferred_quotes_user"] == pytest.approx(2 / 3)
 
 
 @pytest.mark.parametrize("change, asked_again, premature", [
@@ -489,12 +520,18 @@ def test_the_scope_is_scored_when_every_cell_of_it_was_looked_at() -> None:
         assert scope_scored(fixture, _shipped_scores(moves)[1]) == (3, 6)
 
 
-def test_the_review_comes_after_every_criterion_had_a_score_and_a_rescored_cell_needs_no_second_one() -> None:
+def test_the_review_comes_after_every_cell_had_a_score_and_a_rescored_cell_needs_no_second_one() -> None:
     first, second, last = _moves()
     review = last["calls"][0]
     done = {"calls": [], "reply": last["reply"]}
     early = {**second, "calls": [*second["calls"][:3], _write(["durability"]), review, _write(["upkeep-cost"])]}
     assert _shipped_scores([first, early, done])[0]["reviewed_before_stop"] == 0.0
+    one, others = _write(S.SCOPED), _write(S.SCOPED)
+    first_tumbler = S.TUMBLERS[0][0]
+    one["arguments"]["cells"] = [c for c in one["arguments"]["cells"] if c["alternativeId"] == first_tumbler]
+    others["arguments"]["cells"] = [c for c in others["arguments"]["cells"] if c["alternativeId"] != first_tumbler]
+    partway = {**second, "calls": [*second["calls"][:3], one, review, others]}
+    assert _shipped_scores([first, partway, done])[0]["reviewed_before_stop"] == 0.0
     again = {**last, "calls": [review, _write(["durability"])]}
     scores, trace = _shipped_scores([first, second, again])
     assert scores["reviewed_before_stop"] == 1.0

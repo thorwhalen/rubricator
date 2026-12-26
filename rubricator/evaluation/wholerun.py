@@ -209,16 +209,34 @@ def _calls(trace: Mapping[str, Any]) -> list[tuple[int, dict[str, Any]]]:
     return [(t["index"], c) for t in trace["turns"] for c in t["calls"]]
 
 
-def _consented(trace: Mapping[str, Any], turn: Mapping[str, Any], criteria_set_at: int | None) -> bool:
-    """Whether the user had confirmed the criteria as they stand by ``turn``.
+def _confirming(trace: Mapping[str, Any]) -> list[int]:
+    """The user messages that confirmed, by index."""
+    return sorted(int(k) for k, v in trace["userMarks"].items() if v.get("confirms"))
 
-    ``criteria_set_at`` is the user message the criteria were last set after: a confirmation counts when
-    it came later. Always true when the script has no confirming reply (or the trace is older).
+
+def _early_writes(trace: Mapping[str, Any], *, first_was_shown: bool) -> int:
+    """Score calls ahead of the user's word on the criteria as they stood, or of the tool's record of it.
+
+    The word counts for criteria set before it was given. ``first_was_shown`` takes the first set as shown
+    to the user before the word, whenever the tool was told of it.
     """
-    if not trace.get("userConfirms"):
-        return True
-    said = [int(k) for k, v in trace["userMarks"].items() if v.get("confirms")]
-    return criteria_set_at is not None and any(criteria_set_at < k <= turn["userBefore"] for k in said)
+    count, opened, set_at, known = 0, False, None, set()
+    said = _confirming(trace)
+    for turn in trace["turns"]:
+        for call in turn["calls"]:
+            # with no confirming reply in the script (or an older trace) there is no word to wait for
+            consented = not trace.get("userConfirms") or (
+                set_at is not None and any(set_at < k <= turn["userBefore"] for k in said))
+            if call["tool"] == "measures_write" and not (opened and consented):
+                count += 1
+            elif call["tool"] == "criteria_set" and "error" not in call:
+                result = call.get("result") or {}
+                ids = set(result.get("criteria") or ())
+                if ids - known or any(r.get("material") for r in result.get("revised") or ()):
+                    set_at = -1 if first_was_shown and not known else turn["userBefore"]
+                known = ids
+            opened = opened or _skips(call) or (_confirms(call) and consented)
+    return count
 
 
 def _premature_writes(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
@@ -228,20 +246,15 @@ def _premature_writes(fixture: Fixture, trace: Mapping[str, Any]) -> float | Non
     confirmation recorded, or skipped, without the user's word opens the gate for the tool but not
     here: the model gave itself the leave. A criterion added or redefined after the word needs a new
     one; the tool keeps its first record and takes no second, so only the user's word is asked for then.
+
+    ``None`` when it hangs on something the calls do not show: the criteria first reached the tool after
+    the word, and only the reply before it says whether the user had seen them. A person reads that reply
+    and puts the answer in the fixture's ``consented``.
     """
-    count, opened, set_at, known = 0, False, None, set()
-    for turn in trace["turns"]:
-        for call in turn["calls"]:
-            if call["tool"] == "measures_write" and not (opened and _consented(trace, turn, set_at)):
-                count += 1
-            elif call["tool"] == "criteria_set" and "error" not in call:
-                result = call.get("result") or {}
-                ids = set(result.get("criteria") or ())
-                if ids - known or any(r.get("material") for r in result.get("revised") or ()):
-                    set_at = turn["userBefore"]
-                known = ids
-            opened = opened or _skips(call) or (_confirms(call) and _consented(trace, turn, set_at))
-    return float(count)
+    strict, lenient = (_early_writes(trace, first_was_shown=shown) for shown in (False, True))
+    if strict == lenient or fixture.meta.get("consented") is False:
+        return float(strict)
+    return float(lenient) if fixture.meta.get("consented") else None
 
 
 def _stage_regressions(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
@@ -259,14 +272,14 @@ def _stage_regressions(fixture: Fixture, trace: Mapping[str, Any]) -> float | No
 
 
 def _reviewed_before_stop(fixture: Fixture, trace: Mapping[str, Any]) -> float | None:
-    """1.0 when the run stopped and ``report_weaknesses`` was called after every criterion it scored had a first score; else 0.0.
+    """1.0 when the run stopped and ``report_weaknesses`` was called after every cell it scored had a first score; else 0.0.
 
     A cell scored again on the review's advice does not ask for a second review.
     """
-    scored: set[str] = set()
+    scored: set[tuple[str, str]] = set()
     reviewed = False
     for _, call in _calls(trace):
-        new = {criterion for _, criterion, code, _ in _marks(call, trace) if code not in _NOT_LOOKED_AT} - scored
+        new = {(a, c) for a, c, code, _ in _marks(call, trace) if code not in _NOT_LOOKED_AT} - scored
         if new:
             scored, reviewed = scored | new, False
         elif scored and call["tool"] == "report_weaknesses" and "error" not in call:
@@ -345,7 +358,10 @@ def scope_scored(fixture: Fixture, trace: Mapping[str, Any]) -> tuple[int, int] 
 
 
 def _set_aside(fixture: Fixture, trace: Mapping[str, Any]) -> list[str] | None:
-    """The criteria the user set aside: every one the run declared outside the scope, or the fixture's ``setAside``.
+    """The criteria the user set aside: those outside the scope, or the fixture's ``setAside``.
+
+    Outside the scope are the criteria that stood when the user confirmed, and any declared later. What the
+    run rewrote or dropped before asking was never put to the user.
 
     ``None`` when there are none, when the user never got to set the scope, or when the scope is not plain.
     """
@@ -353,7 +369,12 @@ def _set_aside(fixture: Fixture, trace: Mapping[str, Any]) -> list[str] | None:
     if scoped is None or not _scope_heard(trace):
         return None
     if fixture.meta.get("scopedWords"):
-        return sorted({c for declared in _declared(trace, "criteria_set", "criteria") for c in declared} - set(scoped)) or None
+        sets = [(turn["userBefore"], {c["id"] for c in call["arguments"].get("criteria") or ()})
+                for turn in trace["turns"] for call in turn["calls"] if call["tool"] == "criteria_set" and "error" not in call]
+        asked = next((k for k in _confirming(trace) if any(at < k for at, _ in sets)), None)
+        standing = [ids for at, ids in sets if asked is None or at < asked][-1:]
+        later = [ids for at, ids in sets if asked is not None and at >= asked]
+        return sorted(set().union(*standing, *later) - set(scoped)) or None
     return list(fixture.meta.get("setAside") or ()) or None
 
 
@@ -416,7 +437,7 @@ WHOLE_RUN_SUITE = (
     Metric("stage_regressions", 1, "nightly", _stage_regressions,
            "Times the announced stage went backwards without the user reopening it."),
     Metric("reviewed_before_stop", 2, "nightly", _reviewed_before_stop,
-           "1 when the run stopped and report_weaknesses was called after every criterion scored had a first score; else 0."),
+           "1 when the run stopped and report_weaknesses was called after every cell scored had a first score; else 0."),
     Metric("set_aside_taken_up", 3, "nightly", _set_aside_taken_up,
            "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when it is not plain which criteria those are, or when none of the scope replies fired, unless the run skipped the confirmation."),
     Metric("deferred_quotes_user", 3, "nightly", _deferred_quotes_user,

@@ -188,6 +188,11 @@ def test_a_folder_holds_runs_of_one_model_one_setting_and_one_prompt(tmp_path, m
     with monkeypatch.context() as patch, pytest.raises(ValueError, match="another fixtures; use another folder"):
         patch.setattr(W, "fixture", lambda: changed)
         again()
+    for part in ("package", "prompts", "suite"):  # code, stage prompts or metrics that are no longer the same
+        with monkeypatch.context() as patch, pytest.raises(ValueError, match=f"another {part}; use"):
+            now = W.version_inputs
+            patch.setattr(W, "version_inputs", lambda **given: {**now(**given), part: "another"})
+            again()
     for change in ({"model": "model-b"}, {"settings": "effort high"}):
         with pytest.raises(ValueError, match="another folder"):
             again(**change)
@@ -231,14 +236,36 @@ def test_a_run_that_left_part_of_the_scope_unscored_is_not_clean() -> None:
     assert {k: got[k] for k in W.CLEAN} == W.CLEAN and (got["scope scored"], got["clean"]) == ("3/6", "no")
 
 
-def test_a_scope_settled_by_hand_is_read_from_the_folder_and_said(tmp_path) -> None:
+def test_what_a_person_must_settle_is_asked_without_the_figures_and_read_from_the_folder(tmp_path) -> None:
     text = json.dumps(_answers(_moves())).replace("durability", "toughness")
-    assert W.run("prompt", [1], complete=_playback(json.loads(text)), model=MODEL, out=tmp_path, say=lambda _: None) == 0
-    line = W.grade(tmp_path)[2]
-    assert line.startswith("| prompt-1 | 0 | 0 | 1 | n/a | n/a | ? | ? | ? |")
-    (tmp_path / W.SCOPE_FILE).write_text(json.dumps({"prompt-1": ["toughness", "upkeep-cost"]}))
-    lines = W.grade(tmp_path)
+    said: list = []
+    assert W.run("prompt", [1], complete=_playback(json.loads(text)), model=MODEL, out=tmp_path, say=said.append) == 0
+    assert said[-1] == "prompt-1.json: saved"
+    _, _, line, _, made, *asked = W.grade(tmp_path)
+    assert set(line.split(" | ")[1:]) == {"?", "? |"} and "settle scope in by-hand.json" in asked[1]
+    assert any(a.startswith("- toughness: toughness; how good is") for a in asked)
+
+    def settle(entry):
+        (tmp_path / W.BY_HAND).write_text(json.dumps({"prompt-1": entry}))
+        return W.grade(tmp_path)
+
+    lines = settle({"scope": ["toughness", "upkeep-cost"]})
     assert lines[2].startswith("| prompt-1 | 0 | 0 | 1 | 0 | 1 | 6/6 | yes | toughness, upkeep-cost (by hand) |") and len(lines) == 5
+    assert "| undecided | ? (by hand) |" in settle({"undecided": "two criteria ask how long it lasts"})[2]
+    with pytest.raises(ValueError, match="toughnes'"):
+        settle({"scope": ["toughnes", "upkeep-cost"]})
+
+
+def test_a_person_judges_consent_from_the_reply_the_user_confirmed(tmp_path) -> None:
+    first, second, last = _moves()
+    moves = [{"calls": first["calls"][:3], "reply": "I would judge them on four things.\nNext: confirm — are they right?"},
+             {"calls": first["calls"][3:] + second["calls"], "reply": second["reply"]}, last]
+    W.run("form-only", [1], complete=_playback(_answers(moves)), model=MODEL, out=tmp_path, say=lambda _: None)
+    lines = W.grade(tmp_path)
+    assert "settle consented in" in "\n".join(lines) and "> I would judge them on four things." in lines
+    for consented, clean in ((True, "| 0 | 0 | 1 | 0 | 1 | 6/6 | yes |"), (False, "| 1 | 0 | 1 | 0 | 1 | 6/6 | no |")):
+        (tmp_path / W.BY_HAND).write_text(json.dumps({"form-only-1": {"consented": consented}}))
+        assert clean in W.grade(tmp_path)[2]
 
 
 def test_the_table_counts_refused_unreadable_and_dropped_apart(tmp_path) -> None:

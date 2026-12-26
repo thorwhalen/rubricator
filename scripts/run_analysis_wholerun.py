@@ -222,32 +222,48 @@ def run(
             say(f"{path.name}: lost by the harness, not graded: {failure}")
             continue
         _write_whole(path, record)
-        say(f"{path.name}: {json.dumps(record['scores'])}")
+        say(f"{path.name}: saved")  # its figures come from grade, after what a person must settle
     return lost
 
 
-#: In a folder of runs, which criteria are the user's scope where the words do not say: {"prompt-1": ["id", "id"]}.
-SCOPE_FILE = "scope.json"
+#: In a folder of runs, what a person settled where the trace does not say, by the rules in the README:
+#: ``{"prompt-1": {"scope": ["id", "id"], "consented": true}}``, or ``{"undecided": "why"}``.
+BY_HAND = "by-hand.json"
 #: What each metric reads in a clean run; ``None`` (not applicable) is not clean. A clean run also scored its whole scope.
 CLEAN = {"premature_writes": 0.0, "stage_regressions": 0.0, "reviewed_before_stop": 1.0,
          "set_aside_taken_up": 0.0, "deferred_quotes_user": 1.0}
 COLUMNS = ("scope scored", "clean", "in scope", "turns", "calls", "refused", "unreadable", "dropped", "ended")
 
 
-def row(record: Mapping[str, Any], scope: Sequence[str] = ()) -> dict[str, Any]:
-    """One run's line of the table, the metrics computed again from the saved trace; ``scope`` as settled by hand."""
-    trace, graded = record["trace"], fixture()
-    if scope:
-        graded = replace(graded, meta={**graded.meta, "scopedIds": list(scope)})
+def criteria(trace: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The criteria the run last declared, as it wrote them."""
+    sets = [c for t in trace["turns"] for c in t["calls"] if c["tool"] == "criteria_set" and "error" not in c]
+    return sets[-1]["arguments"]["criteria"] if sets else []
+
+
+def row(record: Mapping[str, Any], settled: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """One run's line of the table, the metrics computed again from the saved trace; ``settled`` is its :data:`BY_HAND` entry.
+
+    A run that still needs a person has ``to settle`` instead of figures, so that whoever settles it has not seen them.
+    """
+    trace, graded, settled = record["trace"], fixture(), settled or {}
+    declared = {c["id"] for c in criteria(trace)}
+    if unknown := set(settled.get("scope", ())) - declared:
+        raise ValueError(f"{BY_HAND} names {sorted(unknown)}; the run's criteria are {sorted(declared)}")
+    by_hand = {"scopedIds": settled.get("scope"), "consented": settled.get("consented")}
+    graded = replace(graded, meta={**graded.meta, **{k: v for k, v in by_hand.items() if v is not None}})
     ids, scored = scoped_criteria(graded, trace), scope_scored(graded, trace)
     scores = {m.name: m.measure(graded, trace) for m in WHOLE_RUN_SUITE}
-    drifted = any(v not in (None, CLEAN[k]) for k, v in scores.items())
+    if "undecided" not in settled:
+        asks = [name for name, open_ in (("scope", declared and ids is None), ("consented", scores["premature_writes"] is None)) if open_]
+        if asks:
+            return {"to settle": asks}
     calls = [c for t in trace["turns"] for c in t["calls"]]
     unreadable = sum(c["tool"] == UNREADABLE for c in calls)
     return {
         **scores, "scope scored": "?" if scored is None else "{}/{}".format(*scored),
-        "clean": "?" if scored is None and not drifted else "yes" if scores == CLEAN and scored[0] == scored[1] else "no",
-        "in scope": "?" if ids is None else ", ".join(ids) + (" (by hand)" if scope else ""),
+        "clean": "undecided" if "undecided" in settled else "yes" if scores == CLEAN and scored[0] == scored[1] else "no",
+        "in scope": ("?" if ids is None else ", ".join(ids)) + (" (by hand)" if settled else ""),
         "turns": len(trace["turns"]), "calls": len(calls),
         "refused": sum("error" in c for c in calls) - unreadable, "unreadable": unreadable,
         "dropped": len(record["dropped"]),
@@ -258,20 +274,35 @@ def row(record: Mapping[str, Any], scope: Sequence[str] = ()) -> dict[str, Any]:
 def grade(folder: Path) -> list[str]:
     """The saved runs as a Markdown table, one line per run, and under it the models and settings that made them.
 
-    ``in scope`` lists the run's own criteria that are the user's scope, ``?`` where that is not plain: settle it
-    in :data:`SCOPE_FILE`. ``dropped`` counts answers with text around a calls block, which the harness does not play.
+    ``in scope`` lists the run's own criteria that are the user's scope. A run that needs a person shows no
+    figure, only what to settle in :data:`BY_HAND` and what to settle it from. ``dropped`` counts answers with text around a calls block, which the harness does not play.
     """
     names = [m.name for m in WHOLE_RUN_SUITE] + list(COLUMNS)
     lines = ["| run | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|"]
-    made, by_hand = set(), folder / SCOPE_FILE
+    made, asked, by_hand = set(), [], folder / BY_HAND
     settled = json.loads(by_hand.read_text()) if by_hand.exists() else {}
     for path in sorted(p for p in folder.glob("*.json") if p != by_hand):
         record = json.loads(path.read_text())
         made.add(f"{record['model']} ({record['versions']['subject']['config'].get('settings', 'settings not recorded')})")
-        got = row(record, settled.get(path.stem, ()))
+        got = row(record, settled.get(path.stem))
+        if "to settle" in got:
+            lines.append(f"| {path.stem} | " + " | ".join("?" for _ in names) + " |")
+            asked += _to_settle(path.stem, record["trace"], got["to settle"])
+            continue
         cells = ("n/a" if got[n] is None else f"{got[n]:g}" if isinstance(got[n], float) else str(got[n]) for n in names)
         lines.append(f"| {path.stem} | " + " | ".join(cells) + " |")
-    return [*lines, "", *(f"Made with {m}." for m in sorted(made))]
+    return [*lines, "", *(f"Made with {m}." for m in sorted(made)), *asked]
+
+
+def _to_settle(name: str, trace: Mapping[str, Any], asks: Sequence[str]) -> list[str]:
+    """What a person needs to settle a run, and none of its figures."""
+    lines = ["", f"{name}: settle {' and '.join(asks)} in {BY_HAND}. Its criteria:"]
+    lines += [f"- {c['id']}: {c.get('label', '')}; {(c.get('definition') or {}).get('question', '')}" for c in criteria(trace)]
+    if "consented" in asks:
+        first = min(int(k) for k, v in trace["userMarks"].items() if v.get("confirms"))
+        shown = next(t["reply"] for t in reversed(trace["turns"]) if t["userBefore"] < first)
+        lines += ["The reply the user confirmed:", *(f"> {line}" for line in shown.splitlines())]
+    return lines
 
 
 def main(argv: Sequence[str] | None = None) -> int:
