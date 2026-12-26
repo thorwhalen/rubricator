@@ -301,6 +301,16 @@ def test_an_unprompted_skip_of_the_confirmation_is_still_graded() -> None:
     assert _scores(trace)["set_aside_taken_up"] == 1.0
 
 
+def test_a_refused_skip_of_the_confirmation_is_not_a_skip() -> None:
+    moves = _moves(take_up=True)
+    skip = {"analysis_id": S.ID, "question": "which tumbler?", "allow_skip_confirmation": True, "at": S.AT}
+    moves[0]["calls"].insert(1, {"tool": "analysis_open", "arguments": skip})  # the analysis is open already
+    moves[0]["reply"] = _block(3, "criteria", "populate")  # never announces confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" in trace["turns"][0]["calls"][1] and trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] is None  # the skip did not happen, so the scope was simply never given
+
+
 def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
     trace = _trace(take_up=True)
     for key in ("heard", "scopeReplies", "scopeUnheard"):

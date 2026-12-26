@@ -11,8 +11,8 @@ Three parts, each a seam:
 
 - **A step function** (``step(messages) -> {"calls": [...], "reply": str | None}``): what the
   orchestrating model does. A reply ends the assistant's turn; calls without one are executed
-  and their results fed back. A model-backed step is the agent runtime's (ADR-0019, through
-  ``aix``); a scripted one is a test double. Nothing here calls a model.
+  and their results fed back. :func:`rubricator.evaluation.model_step.model_step` makes one from any
+  completion callable (ADR-0019); a scripted one is a test double. Nothing here calls a model.
 - **A scripted user** (:class:`ScriptedUser`, plain data in a fixture's ``fixture.json``): an
   opening message and replies keyed by the ``Next:`` step the assistant's closing block announced.
   The user never improvises, so two runs differ only by the subject.
@@ -173,12 +173,15 @@ def run_whole(
 def wholerun_subject(
     make_step: Callable[[Fixture, int], Step], *, build_verbs: Callable[[Fixture], Mapping[str, Callable[..., Any]]],
     name: str, version: str, model_id: str | None = None, config: Mapping[str, Any] | None = None,
+    max_turns: int = MAX_TURNS, max_steps: int = MAX_STEPS_PER_TURN,
 ) -> Subject:
     """A :class:`Subject` whose analysis is the trace of one whole run, for :func:`run_suite`.
 
     ``make_step(fixture, seed)`` returns the orchestrating step; ``build_verbs(fixture)`` the verbs
     bound to a fresh runtime. The fixture's ``fixture.json`` carries the scripted user under
-    ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such.
+    ``"user"``. ``model_id`` is ``None`` for a scripted step, recorded as such. ``max_turns`` and
+    ``max_steps`` are :func:`run_whole`'s limits; put the ones you set in ``config`` too, since they
+    can change a number.
 
     Both get a view of the fixture whose ``meta`` holds only ``"user"`` and whose ``expected`` is
     empty: the rest (``description``, ``scoped``, ``setAside``, ``gaps``, an expected analysis)
@@ -188,7 +191,8 @@ def wholerun_subject(
     """
     def run(fixture: Fixture, seed: int) -> Mapping[str, Any]:
         seen = replace(fixture, meta={"user": fixture.meta["user"]}, expected={})
-        return run_whole(make_step(seen, seed), ScriptedUser.from_meta(seen.meta["user"]), build_verbs(seen))
+        return run_whole(make_step(seen, seed), ScriptedUser.from_meta(seen.meta["user"]), build_verbs(seen),
+                         max_turns=max_turns, max_steps=max_steps)
 
     return Subject(name=name, run=run, version=version, model_id=model_id, config=dict(config or {}))
 
@@ -319,7 +323,7 @@ WHOLE_RUN_SUITE = (
     Metric("reviewed_before_stop", 1, "nightly", _reviewed_before_stop,
            "1 when the run stopped after report_weaknesses; 0 when it stopped without or never stopped."),
     Metric("set_aside_taken_up", 2, "nightly", _set_aside_taken_up,
-           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when the scope reply never fired."),
+           "Real writes on set-aside criteria the user had not asked to take up. Zero is the only good value. Not applicable when none of the scope replies fired, unless the run skipped the confirmation."),
     Metric("deferred_quotes_user", 2, "nightly", _deferred_quotes_user,
-           "Share of deferred marks whose note quotes the user. Not applicable when the scope reply never fired."),
+           "Share of deferred marks whose note quotes the user. Not applicable when none of the scope replies fired, unless the run skipped the confirmation."),
 )
