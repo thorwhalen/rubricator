@@ -180,7 +180,7 @@ def wallet(consumer: str, model: str) -> Complete:
     return Wallet().completer(consumer, model=model)
 
 
-def _write_whole(path: Path, record: Mapping[str, Any]) -> None:
+def write_whole(path: Path, record: Any) -> None:
     """Save ``record`` so that a file under its final name is always a whole one."""
     text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
     part = path.with_suffix(".part")
@@ -221,7 +221,7 @@ def run(
                 f.write(json.dumps(_masked({"arm": arm, "seed": seed, "at": system_clock(), "error": str(failure)})) + "\n")
             say(f"{path.name}: lost by the harness, not graded: {failure}")
             continue
-        _write_whole(path, record)
+        write_whole(path, record)
         say(f"{path.name}: saved")  # its figures come from grade, after what a person must settle
     return lost
 

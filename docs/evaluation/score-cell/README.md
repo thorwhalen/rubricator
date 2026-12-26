@@ -147,3 +147,15 @@ The run itself is [#284](https://github.com/thorwhalen/rubricator/issues/284).
 ## 2026-12-05 — v7 puts `dependsOn` inside the cell (#313)
 
 `scripts/score_cell_adherence.py` now reads `dependsOn` from the cell (a scored cell carries it, a blank none); the raw outputs of earlier runs keep it beside the cell, so grade them with the script at its earlier revision. The v7 run against `cells.json` with a model is not made yet: it is a paid call. What the offline checks cover is that every worked example in the prompt is written by `measures_write` as it stands (`tests/test_score_cell_emission.py`).
+
+## 2026-12-26 — v8 with a model: `dependsOn` and `confidence` inside the cell (#313, #320)
+
+`scripts/adherence_answers.py` asks for one cell per call: the prompt is the system prompt, the cell with its spans, its retrieval record and the criteria the user message; the expected answer never leaves `cells.json`. Sonnet and Haiku at medium effort, one run each, on v8, the version now served. It keeps what v7 changed, so v7's hypothesis is read off the same run.
+
+**What would count, written before the run.** From the two changelog entries, in each model:
+
+- *For:* the emitted cell is written with no repair in 12 of 12; every scored cell carries `dependsOn` and `confidence` inside it and no blank carries either; dependence caught 2 of 2; refusal to guess 4 of 4.
+- *Against:* any refusal to guess lost, or two or more cells that need a repair. Anything between is reported as it is.
+
+    python scripts/adherence_answers.py score-cell --model MODEL --out out-v8-MODEL.json
+    python scripts/score_cell_adherence.py docs/evaluation/score-cell/cells.json out-v8-*.json

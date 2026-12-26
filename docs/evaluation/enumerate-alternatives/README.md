@@ -20,3 +20,15 @@ Five invented questions: three named alternatives (e1), look-alike labels (e2), 
 ## 2026-12-05 — v2 writes `source` and `evidence` (#304)
 
 `scripts/enumerate_alternatives_adherence.py` grades the new field (`rows say where they came from`: every row names its source, a corpus row cites evidence, a stated row is a user row, no `Stated:`/`Source:`/`Own inference:` prefix left in the description) and reads an inferred row off `source`. The v2 run with a model is not made yet: it is a paid call. The offline checks cover the grader and that the prompt's block is what `alternatives_set` takes.
+
+## 2026-12-26 — v2 with a model (#304)
+
+`scripts/adherence_answers.py` asks for one question per call: the prompt is the system prompt, the question (and, in e3, the source) the user message. Sonnet and Haiku at medium effort, one run each. No tools, as in the v1 run.
+
+**What would count, written before the run.** From the changelog, in each model:
+
+- *For:* every row says where it came from (5 of 5), an inferred row is marked `inference` (5 of 5), and no unlicensed rows (5 of 5) and duplicates kept and flagged (1 of 1) hold at v1's figures.
+- *Against:* an inferred row that passes for the user's or a source's, or an unlicensed row. Anything between is reported as it is.
+
+    python scripts/adherence_answers.py enumerate-alternatives --model MODEL --out out-v2-MODEL.json
+    python scripts/enumerate_alternatives_adherence.py docs/evaluation/enumerate-alternatives/scenarios.json out-v2-*.json
