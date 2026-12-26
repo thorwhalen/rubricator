@@ -135,6 +135,14 @@ twice: A1, A2 and A4 still block the Phase-4 variance work exactly as the Decisi
 
 Refs #34, #104.
 
+### 2026-12-26 — the evaluation harness is handed a completion callable
+
+- **Deciders:** Thor Whalen (the shape is the implementer's, reversible)
+
+`rubricator.evaluation.model_step` takes `complete(*, system, user) -> str` as an argument and imports no model client, so the package gains no dependency and an evaluation can be played back in a test. The chokepoint is unchanged: whoever builds the callable reaches the model through `aix`. The one shipped builder, in `scripts/run_analysis_wholerun.py`, asks a [`tokwallet`](https://github.com/addaix/tokwallet) grant, whose plan source calls through `aix.claude_cli`; the wallet adds what an evaluation needs around the call (which source may pay, a cap on calls, a record) and is a tool of the person who runs the evaluation, not of the package. `ModelAccess` above stays the seam of the deployed agent, which needs refusals as values, several samples and structured output; a whole-run step needs one text back and wants a lost call to stop the run.
+
+Refs #242.
+
 ## References
 1. [LiteLLM — Input Params for `completion()`](https://docs.litellm.ai/docs/completion/input)
 2. [LiteLLM — JSON Mode and Structured Outputs](https://docs.litellm.ai/docs/completion/json_mode)

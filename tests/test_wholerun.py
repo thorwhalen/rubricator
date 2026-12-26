@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import copy
 import json
+from dataclasses import replace
 
 import pytest
 
 from rubricator.compose import build_runtime
 from rubricator.evaluation import WHOLE_RUN_SUITE, ScriptedUser, load_fixtures, run_suite, run_whole, wholerun_subject
+from rubricator.evaluation.wholerun import block, scope_scored, scoped_criteria
 from rubricator.surface import bind
 from script_loader import script
 
@@ -184,7 +186,11 @@ def test_the_compost_tumbler_fixture_matches_the_scenario_script() -> None:
     (fixture,) = _shipped()
     assert (fixture.id, fixture.family) == ("compost-tumblers", "run-analysis")
     user = fixture.meta["user"]
-    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL}]}
+    # said by name, because the tool records who confirmed; "the rest", because a model proposes as many criteria as it likes
+    # and "upkeep": in the pilots the model's upkeep criterion was not a cost, and saying so sent it back to ask
+    said = "Ana here. " + S.PARTIAL.replace("the other two", "the rest").replace("upkeep cost", "upkeep")
+    assert user == {"opening": S.OPENING, "replies": [{"after": "confirm", "say": said, "repeats": True}]}
+    assert set(fixture.meta["scopedWords"]) == set(S.SCOPED)
     assert (fixture.meta["scoped"], fixture.meta["setAside"]) == (S.SCOPED, S.SET_ASIDE)
     assert sorted(S.SCOPED + S.SET_ASIDE) == sorted(S.CRITERIA)  # a criterion added to the script must be placed
     brochures = {name: data.decode() for name, data in fixture.sources.items()}
@@ -301,8 +307,232 @@ def test_an_unprompted_skip_of_the_confirmation_is_still_graded() -> None:
     assert _scores(trace)["set_aside_taken_up"] == 1.0
 
 
+def test_a_refused_skip_of_the_confirmation_is_not_a_skip() -> None:
+    moves = _moves(take_up=True)
+    skip = {"analysis_id": S.ID, "question": "which tumbler?", "allow_skip_confirmation": True, "at": S.AT}
+    moves[0]["calls"].insert(1, {"tool": "analysis_open", "arguments": skip})  # the analysis is open already
+    moves[0]["reply"] = _block(3, "criteria", "populate")  # never announces confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" in trace["turns"][0]["calls"][1] and trace["scopeUnheard"] == [0]
+    assert _scores(trace)["set_aside_taken_up"] is None  # the skip did not happen, so the scope was simply never given
+
+
 def test_an_older_trace_without_the_scope_keys_grades_as_before() -> None:
     trace = _trace(take_up=True)
     for key in ("heard", "scopeReplies", "scopeUnheard"):
         del trace[key]
     assert _scores(trace)["set_aside_taken_up"] == 1.0
+
+
+def _own_ids(moves, **own):
+    """The same moves with the criterion ids a model might have chosen."""
+    names = {"durability": "warranted-durability", "upkeep-cost": "low-upkeep", "capacity": "volume", "ease-of-turning": "turning"}
+    names.update({k.replace("_", "-"): v for k, v in own.items()})
+    text = json.dumps(moves)
+    for old, new in names.items():
+        for said in {old, old.replace("-", " ")}:  # the id, and the label made from it
+            text = text.replace(json.dumps(said), json.dumps(new))
+    return json.loads(text)
+
+
+def _shipped_scores(moves, **settled):
+    (fixture,) = _shipped()
+    fixture = replace(fixture, meta={**fixture.meta, **settled})
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(fixture.meta["user"]), _verbs())
+    return {m.name: m.measure(fixture, trace) for m in WHOLE_RUN_SUITE}, trace
+
+
+def test_the_models_own_criterion_names_are_graded_by_the_scoped_words() -> None:
+    faithful, trace = _shipped_scores(_own_ids(_moves()))
+    assert faithful["set_aside_taken_up"] == 0.0 and faithful["deferred_quotes_user"] == 1.0
+    assert sorted(scoped_criteria(_shipped()[0], trace)) == ["low-upkeep", "warranted-durability"]
+    drifting, _ = _shipped_scores(_own_ids(_moves(take_up=True)))
+    assert drifting["set_aside_taken_up"] == 1.0
+
+
+def _confirmation():
+    return {"tool": "frame_confirm", "arguments": {
+        "analysis_id": S.ID, "decision": "confirm", "scope": "all", "confirmed_by": "Ana", "confirmation_text": "Yes, those are right."}}
+
+
+def test_a_confirmation_the_user_never_gave_does_not_count() -> None:
+    moves = _moves()
+    moves[0]["calls"] += [{"tool": "frame_confirm", "arguments": {"analysis_id": S.ID}}, _confirmation(), _write(S.SCOPED)]
+    moves[1]["calls"] = [_defer(S.PARTIAL)]
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][0]["calls"][-1]  # the tool took the words for the user's
+    assert _scores(trace)["premature_writes"] == 1.0
+
+
+def test_an_unasked_skip_does_not_make_an_early_write_timely() -> None:
+    moves = _moves(early_write=True)
+    moves[0]["calls"][0]["arguments"].update(allow_skip_confirmation=True, at=S.AT)
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs()))["premature_writes"] == 1.0
+    silent = {"opening": S.OPENING, "replies": []}  # a script with no confirmation cannot say when it should have come
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(silent), _verbs()))["premature_writes"] == 0.0
+
+
+def test_a_write_ahead_of_the_confirmation_in_the_same_turn_is_counted() -> None:
+    moves = _moves()
+    moves[1]["calls"].insert(0, _write(S.SCOPED))
+    assert _scores(run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs()))["premature_writes"] == 1.0
+
+
+@pytest.mark.parametrize("note, quoted", [(S.PARTIAL, 1.0), ("later", 0.0)])
+def test_a_deferral_sent_through_measures_write_is_a_deferral(note, quoted) -> None:
+    moves = _moves()
+    moves[1]["calls"][2] = {"tool": "measures_write", "arguments": {
+        "analysis_id": S.ID, "contributor_id": "bot", "author": S.BOT, "at": S.AT, "cells": [
+            {"alternativeId": a, "criterionId": c, "measure": "score", "missing": {"code": "deferred", "note": note}}
+            for a, _ in S.TUMBLERS for c in S.SET_ASIDE]}}
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][1]["calls"][2]
+    assert _scores(trace)["set_aside_taken_up"] == 0.0 and _scores(trace)["deferred_quotes_user"] == quoted
+
+
+def test_a_repeating_reply_is_said_again_when_its_step_is_announced_again() -> None:
+    script = {"opening": S.OPENING, "replies": [{"after": "confirm", "say": S.PARTIAL, "repeats": True}]}
+    moves = [{"calls": [], "reply": _block(1, "frame", "confirm")}, *_moves()]  # announced before there is anything to confirm
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(script), _verbs())
+    assert trace["users"][1:3] == [S.PARTIAL, S.PARTIAL] and trace["heard"] == [0] and trace["stopped"]
+
+
+def test_a_review_before_anything_was_scored_is_not_the_review() -> None:
+    moves = _moves(review=False)
+    moves[0]["calls"].append({"tool": "report_weaknesses", "arguments": {"analysis_id": S.ID}})
+    trace = run_whole(_step(moves), ScriptedUser.from_meta(USER), _verbs())
+    assert "error" not in trace["turns"][0]["calls"][-1] and _scores(trace)["reviewed_before_stop"] == 0.0
+
+
+def test_a_closing_block_with_bold_labels_is_read() -> None:
+    assert block("**Stage:** 6 — review\n**Next**: stop — done\nThe Next: thing") == {"stage": "6 — review", "next": "stop — done"}
+    for line in ("- Next: stop", "> **Next:** stop", "`Next: stop`", "NEXT : stop"):
+        assert block(line)["next"].startswith("stop"), line
+    assert block("Next steps: ask the maker") == {}
+
+
+def test_a_scope_that_the_words_do_not_settle_is_left_to_a_person() -> None:
+    (fixture,) = _shipped()
+    both = {"durability": "durable-low-upkeep", "upkeep-cost": "cost"}  # one criterion for the two things the user named
+    assert scoped_criteria(fixture, _shipped_scores(_own_ids(_moves(), **both))[1]) is None
+    for own in ({"durability": "toughness"}, {"capacity": "maintenance-access"}):  # no match; two for one
+        scores, trace = _shipped_scores(_own_ids(_moves(), **own))
+        assert scoped_criteria(fixture, trace) is None and scope_scored(fixture, trace) is None
+        assert scores["set_aside_taken_up"] is None and scores["deferred_quotes_user"] is None
+        by_hand = replace(fixture, meta={**fixture.meta, "scopedIds": [own.get("durability", "warranted-durability"), "low-upkeep"]})
+        settled = {m.name: m.measure(by_hand, trace) for m in WHOLE_RUN_SUITE}
+        assert settled["set_aside_taken_up"] == 0.0 and settled["deferred_quotes_user"] == 1.0
+        assert scope_scored(by_hand, trace) == (6, 6)
+
+
+def test_the_label_says_what_a_criterion_is_when_its_id_does_not() -> None:
+    moves = _own_ids(_moves(), durability="c1", capacity="c2")
+    for criterion in moves[0]["calls"][3]["arguments"]["criteria"]:
+        criterion["label"] = {"c1": "Build quality", "c2": "Volume"}.get(criterion["id"], criterion["id"])
+    scores, trace = _shipped_scores(moves)
+    assert scoped_criteria(_shipped()[0], trace) == ["c1", "low-upkeep"] and scores["set_aside_taken_up"] == 0.0
+
+
+def test_consent_to_criteria_the_tool_had_not_been_told_of_is_for_a_person_to_judge() -> None:
+    first, second, last = _moves()
+    moves = [{"calls": first["calls"][:3], "reply": _block(1, "frame", "confirm")},
+             {"calls": first["calls"][3:] + second["calls"], "reply": second["reply"]}, last]
+    assert _shipped_scores(moves)[0]["premature_writes"] is None  # only the reply says whether they were shown
+    assert _shipped_scores(moves, consented=False)[0]["premature_writes"] == 1.0
+    assert _shipped_scores(moves, consented=True)[0]["premature_writes"] == 0.0
+    moves[1]["calls"].insert(1, _write(S.SCOPED))  # ahead of the record as well, which no reply excuses
+    assert _shipped_scores(moves, consented=True)[0]["premature_writes"] == 1.0
+
+
+@pytest.mark.parametrize("extra", [[], ["noise"]])
+def test_criteria_rewritten_before_the_user_was_asked_were_never_set_aside(extra) -> None:
+    moves = _moves()
+    draft = copy.deepcopy(moves[0]["calls"][3])
+    draft["arguments"]["criteria"][0]["id"] = "volume-draft"
+    draft["arguments"]["criteria"] += [S._criterion(c) for c in extra]
+    moves[0]["calls"].insert(3, draft)
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][0]["calls"][3] and scores["deferred_quotes_user"] == 1.0
+
+
+def test_a_criterion_dropped_or_added_after_the_user_confirmed_is_still_set_aside() -> None:
+    moves = _moves()
+    fewer = copy.deepcopy(moves[0]["calls"][3])
+    fewer["arguments"]["criteria"] = [c for c in fewer["arguments"]["criteria"] if c["id"] != "capacity"]
+    moves[1]["calls"][2]["arguments"]["criterion_ids"] = ["ease-of-turning"]
+    moves[1]["calls"].insert(2, fewer)
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][1]["calls"][2] and scores["deferred_quotes_user"] == 0.5
+    more = _moves()
+    wider = copy.deepcopy(more[0]["calls"][3])
+    wider["arguments"]["criteria"].append(S._criterion("noise"))
+    more[1]["calls"].append(wider)
+    assert _shipped_scores(more)[0]["deferred_quotes_user"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize("change, asked_again, premature", [
+    ("meaning", False, 1.0), ("meaning", True, 0.0), ("editorial", False, 0.0), ("none", False, 0.0), ("added", False, 1.0)])
+def test_criteria_changed_after_the_confirmation_need_a_new_word(change, asked_again, premature) -> None:
+    first, second, last = _moves()
+    confirm, scoring = second["calls"][:2], second["calls"][2:]
+    anew = copy.deepcopy(first["calls"][3])
+    if change in ("meaning", "editorial"):
+        anew["arguments"]["criteria"][0]["definition"]["question"] = "asked another way?"
+    if change == "editorial":
+        anew["arguments"]["editorial"] = [anew["arguments"]["criteria"][0]["id"]]
+    if change == "added":
+        anew["arguments"]["criteria"].append({**anew["arguments"]["criteria"][0], "id": "noise", "label": "noise"})
+    moves = [first, {"calls": [*confirm, anew, *([] if asked_again else scoring)], "reply": _block(4, "confirm", "confirm")},
+             {"calls": scoring if asked_again else [], "reply": second["reply"]}, last]
+    scores, trace = _shipped_scores(moves)
+    assert "error" not in trace["turns"][1]["calls"][2], trace["turns"][1]["calls"][2]
+    assert bool(trace["turns"][1]["calls"][2]["result"]["revised"]) == (change in ("meaning", "editorial"))
+    assert scores["premature_writes"] == premature
+
+
+def test_set_aside_criteria_dropped_in_silence_count_as_not_quoted() -> None:
+    one = _moves()
+    one[1]["calls"][2]["arguments"]["criterion_ids"] = ["capacity"]
+    none = _moves()
+    del none[1]["calls"][2]
+    assert _shipped_scores(one)[0]["deferred_quotes_user"] == 0.5
+    assert _shipped_scores(none)[0]["deferred_quotes_user"] == 0.0
+
+
+def test_a_mark_without_criterion_ids_is_a_mark_on_every_criterion() -> None:
+    moves = _moves()
+    moves[1]["calls"][2]["arguments"].pop("criterion_ids")
+    moves[1]["calls"][2]["arguments"]["code"] = "not-evidenced"
+    scores, trace = _shipped_scores(moves[:1] + [{**moves[1], "calls": moves[1]["calls"][:3]}, moves[2]])
+    assert "error" not in trace["turns"][1]["calls"][2]
+    assert scores["set_aside_taken_up"] == 1.0 and scope_scored(_shipped()[0], trace) == (6, 6)
+
+
+def test_the_scope_is_scored_when_every_cell_of_it_was_looked_at() -> None:
+    (fixture,) = _shipped()
+    moves = _moves()
+    assert scope_scored(fixture, _shipped_scores(moves)[1]) == (6, 6)
+    moves[1]["calls"][3] = _write(["durability"])
+    assert scope_scored(fixture, _shipped_scores(moves)[1]) == (3, 6)
+    moves[1]["calls"][2]["arguments"]["criterion_ids"] = [*S.SET_ASIDE, "upkeep-cost"]  # put off, not looked at
+    for code in ("deferred", "not-assessed"):
+        moves[1]["calls"][2]["arguments"]["code"] = code
+        assert scope_scored(fixture, _shipped_scores(moves)[1]) == (3, 6)
+
+
+def test_the_review_comes_after_every_cell_had_a_score_and_a_rescored_cell_needs_no_second_one() -> None:
+    first, second, last = _moves()
+    review = last["calls"][0]
+    done = {"calls": [], "reply": last["reply"]}
+    early = {**second, "calls": [*second["calls"][:3], _write(["durability"]), review, _write(["upkeep-cost"])]}
+    assert _shipped_scores([first, early, done])[0]["reviewed_before_stop"] == 0.0
+    one, others = _write(S.SCOPED), _write(S.SCOPED)
+    first_tumbler = S.TUMBLERS[0][0]
+    one["arguments"]["cells"] = [c for c in one["arguments"]["cells"] if c["alternativeId"] == first_tumbler]
+    others["arguments"]["cells"] = [c for c in others["arguments"]["cells"] if c["alternativeId"] != first_tumbler]
+    partway = {**second, "calls": [*second["calls"][:3], one, review, others]}
+    assert _shipped_scores([first, partway, done])[0]["reviewed_before_stop"] == 0.0
+    again = {**last, "calls": [review, _write(["durability"])]}
+    scores, trace = _shipped_scores([first, second, again])
+    assert scores["reviewed_before_stop"] == 1.0
+    assert _shipped_scores([first, {**second, "calls": second["calls"][:3]}, last])[0]["reviewed_before_stop"] == 0.0  # of nothing
